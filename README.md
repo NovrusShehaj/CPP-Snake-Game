@@ -32,34 +32,55 @@ The Snake game is a classic arcade game where the player controls a snake that m
 
 ### Install SFML
 
+Here is the updated and organized section of your `README.md` file:
+
+### Installation
+
+#### Install SFML
+
 On macOS, you can install SFML using Homebrew:
 
 ```sh
 brew install sfml
-'''
+```
 
-## Make sure to add the following line to either ~/.zshrc or ~/.bash_profile along the correct path for SFML library:
-'''sh
+#### Set the `DYLD_LIBRARY_PATH`
+
+Make sure to add the following line to either `~/.zshrc` or `~/.bash_profile` with the correct path for the SFML library:
+
+```sh
 export DYLD_LIBRARY_PATH=/opt/homebrew/opt/sfml/lib
-'''
+```
 
-## For zshrc:
-'''sh
+#### Source the Configuration File
+
+For `zsh` (default on macOS):
+
+```sh
 source ~/.zshrc
-'''
+```
 
-## for Bash
-'''sh
+For `bash`:
+
+```sh
 source ~/.bash_profile
-'''
+```
 
-## To make the game - inside main project directory run:
-'''sh
+### Building and Running the Game
+
+#### Build the Game
+
+Inside the main project directory, run:
+
+```sh
 make
-'''
+```
 
-## To run the game:
-'''sh
+#### Run the Game
+
+To run the game, execute:
+
+```sh
 ./bin/CPP-Snake-Game
-'''
+```
 
