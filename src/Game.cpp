@@ -45,10 +45,14 @@ void Game::render() {
 }
 
 void Game::handlePlayerInput(sf::Keyboard::Key key, bool isPressed) {
-  if (key == sf::Keyboard::W) mIsMovingUp = isPressed;
-  if (key == sf::Keyboard::S) mIsMovingDown = isPressed;
-  if (key == sf::Keyboard::A) mIsMovingLeft = isPressed;
-  if (key == sf::Keyboard::D) mIsMovingRight = isPressed;
+  if (key == sf::Keyboard::W || key == sf::Keyboard::Up) 
+    mIsMovingUp = isPressed;
+  if (key == sf::Keyboard::S || key == sf::Keyboard::Down) 
+    mIsMovingDown = isPressed;
+  if (key == sf::Keyboard::A || key == sf::Keyboard::Left) 
+    mIsMovingLeft = isPressed;
+  if (key == sf::Keyboard::D || key == sf::Keyboard::Right) 
+    mIsMovingRight = isPressed;
 
   if (mIsMovingUp) mSnake.setDirection({0, -1});
   if (mIsMovingDown) mSnake.setDirection({0, 1});
