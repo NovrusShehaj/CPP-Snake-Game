@@ -36,25 +36,30 @@ On macOS, you can install SFML using Homebrew:
 
 ```sh
 brew install sfml
+'''
 
 ## Make sure to add the following line to either ~/.zshrc or ~/.bash_profile along the correct path for SFML library:
 '''sh
 export DYLD_LIBRARY_PATH=/opt/homebrew/opt/sfml/lib
+'''
 
 ## For zshrc:
 '''sh
 source ~/.zshrc
+'''
 
 ## for Bash
 '''sh
 source ~/.bash_profile
+'''
 
 ## To make the game - inside main project directory run:
-''' sh
+'''sh
 make
+'''
 
 ## To run the game:
 '''sh
 ./bin/CPP-Snake-Game
-
+'''
 
