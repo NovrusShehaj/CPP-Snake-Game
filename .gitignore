@@ -1,0 +1,26 @@
+# Build artifacts and local staging
+build/
+build-*/
+.engine-stage/
+out/
+cmake-build-*/
+
+# Old SFML build outputs (kept out of the repo; the SFML version is legacy)
+obj/
+bin/
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+*.o
+*.obj
+*.exe
+*.lib
+*.dll
+.vs/
+.vscode/
+.idea/
+*.user
+
+# Perch workspace files stay local
+.perch/
