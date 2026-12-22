@@ -24,6 +24,8 @@ list(APPEND CMAKE_PREFIX_PATH "${CMAKE_CURRENT_SOURCE_DIR}/.engine-stage")
 
 find_package(GameEngine 0.1 REQUIRED)
 
+option(SNAKE_BUILD_TESTS "Build the headless simulation unit tests" ON)
+
 add_executable(snake
   src/main.cpp
   src/EngineGame.cpp
@@ -32,6 +34,15 @@ add_executable(snake
 
 target_include_directories(snake PRIVATE include)
 target_link_libraries(snake PRIVATE GameEngine::Engine)
+
+if(SNAKE_BUILD_TESTS)
+  # The simulation model is engine-free by design, so its tests link nothing
+  # but the model and run headlessly in CI.
+  add_executable(snake-tests tests/snake_tests.cpp src/SnakeSim.cpp)
+  target_include_directories(snake-tests PRIVATE include)
+  enable_testing()
+  add_test(NAME simulation-model COMMAND snake-tests)
+endif()
 
 if(MSVC)
   target_compile_options(snake PRIVATE /W4 /permissive-)

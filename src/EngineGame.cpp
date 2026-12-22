@@ -3,7 +3,6 @@
 #include "snake/EngineGame.h"
 
 #include "Engine/Gameplay/SaveGame.hpp"
-#include "Engine/Math/Rect.hpp"
 #include "Engine/Render/RenderTypes.hpp"
 
 #include <algorithm>
@@ -14,6 +13,18 @@ namespace snake {
 namespace {
 
 using namespace Engine;
+
+// Action ids. AddAction assigns dense indices in declaration order; keep the
+// enum and the bindings in one place so ids and names can never drift.
+enum Action : ActionId {
+  ActUp = 0,
+  ActDown,
+  ActLeft,
+  ActRight,
+  ActPause,
+  ActConfirm,
+  ActQuit,
+};
 
 constexpr Render::Color kBoardBackground{0.10f, 0.12f, 0.16f, 1.0f};
 constexpr Render::Color kBoardGrid{0.16f, 0.19f, 0.24f, 1.0f};
@@ -53,13 +64,13 @@ EngineGame::EngineGame(std::uint64_t seed)
   m_Actions.AddAction("confirm", ActionType::Button);
   m_Actions.AddAction("quit", ActionType::Button);
 
-  m_Actions.SetBindings(0, {InputBinding::FromKey(Key::W), InputBinding::FromKey(Key::Up)});
-  m_Actions.SetBindings(1, {InputBinding::FromKey(Key::S), InputBinding::FromKey(Key::Down)});
-  m_Actions.SetBindings(2, {InputBinding::FromKey(Key::A), InputBinding::FromKey(Key::Left)});
-  m_Actions.SetBindings(3, {InputBinding::FromKey(Key::D), InputBinding::FromKey(Key::Right)});
-  m_Actions.SetBindings(4, {InputBinding::FromKey(Key::Escape), InputBinding::FromKey(Key::P)});
-  m_Actions.SetBindings(5, {InputBinding::FromKey(Key::Enter), InputBinding::FromKey(Key::Space)});
-  m_Actions.SetBindings(6, {InputBinding::FromKey(Key::Q)});
+  m_Actions.SetBindings(ActUp, {InputBinding::FromKey(Key::W), InputBinding::FromKey(Key::Up)});
+  m_Actions.SetBindings(ActDown, {InputBinding::FromKey(Key::S), InputBinding::FromKey(Key::Down)});
+  m_Actions.SetBindings(ActLeft, {InputBinding::FromKey(Key::A), InputBinding::FromKey(Key::Left)});
+  m_Actions.SetBindings(ActRight, {InputBinding::FromKey(Key::D), InputBinding::FromKey(Key::Right)});
+  m_Actions.SetBindings(ActPause, {InputBinding::FromKey(Key::Escape), InputBinding::FromKey(Key::P)});
+  m_Actions.SetBindings(ActConfirm, {InputBinding::FromKey(Key::Enter), InputBinding::FromKey(Key::Space)});
+  m_Actions.SetBindings(ActQuit, {InputBinding::FromKey(Key::Q)});
 }
 
 void EngineGame::Initialize() {
@@ -71,7 +82,9 @@ void EngineGame::Initialize() {
   // Virtual resolution matches the board plus a HUD strip on top.
   m_Camera.SetVirtualResolution(kBoardWidth, kBoardHeight + 40.0f);
   m_Camera.SetPosition({kBoardWidth * 0.5f, (kBoardHeight + 40.0f) * 0.5f});
-  m_Camera.SetIntegerScaling(true);
+  // Fractional scaling: integer scaling would lock a 960x720 window to a
+  // 1x view of a 680-unit-tall scene and waste two thirds of the window.
+  m_Camera.SetIntegerScaling(false);
 
   // Load the persisted high score (best effort; never fatal).
   {
@@ -94,21 +107,21 @@ void EngineGame::ProcessInput(float) {
 void EngineGame::FixedUpdate(float) {
   const ActionFrame input = m_InputLatch.Consume();
 
-  if (input.WasPressed(6)) { // quit
+  if (input.WasPressed(ActQuit)) {
     Close();
     return;
   }
 
   switch (m_Phase) {
   case GamePhase::Title:
-    if (input.WasPressed(5)) { // confirm
+    if (input.WasPressed(ActConfirm)) {
       ResetRun();
       m_Phase = GamePhase::Playing;
     }
     break;
 
   case GamePhase::Playing:
-    if (input.WasPressed(4)) { // pause
+    if (input.WasPressed(ActPause)) {
       m_Phase = GamePhase::Paused;
       break;
     }
@@ -120,13 +133,13 @@ void EngineGame::FixedUpdate(float) {
     break;
 
   case GamePhase::Paused:
-    if (input.WasPressed(4)) { // pause again resumes
+    if (input.WasPressed(ActPause)) { // pause again resumes
       m_Phase = GamePhase::Playing;
     }
     break;
 
   case GamePhase::GameOver:
-    if (input.WasPressed(5)) { // confirm restarts
+    if (input.WasPressed(ActConfirm)) { // confirm restarts
       ResetRun();
       m_Phase = GamePhase::Playing;
     }
@@ -207,13 +220,13 @@ void EngineGame::StepSimulation() {
 
 void EngineGame::HandleDirectionInput(const ActionFrame &input) {
   // Check in a fixed order so simultaneous presses are deterministic.
-  if (input.WasPressed(0)) {
+  if (input.WasPressed(ActUp)) {
     m_Snake.QueueDirection(Direction::Up);
-  } else if (input.WasPressed(1)) {
+  } else if (input.WasPressed(ActDown)) {
     m_Snake.QueueDirection(Direction::Down);
-  } else if (input.WasPressed(2)) {
+  } else if (input.WasPressed(ActLeft)) {
     m_Snake.QueueDirection(Direction::Left);
-  } else if (input.WasPressed(3)) {
+  } else if (input.WasPressed(ActRight)) {
     m_Snake.QueueDirection(Direction::Right);
   }
 }

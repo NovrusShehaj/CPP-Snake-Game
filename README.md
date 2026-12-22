@@ -60,13 +60,20 @@ Stage the engine first with its own presets (`cmake --preset release &&
 cmake --build --preset release --target install --prefix /path/to/engine/install`),
 or point `CMAKE_PREFIX_PATH`/`GameEngine_DIR` at any existing engine install.
 
-## Run
+## Run and test
 
 ```sh
 ./build/snake.exe               # interactive
 ./build/snake.exe --frames 60   # render 60 frames and exit (smoke test)
 ./build/snake.exe --seed=42     # deterministic food sequence
+ctest --test-dir build          # headless simulation-model tests
 ```
+
+The simulation model (`Snake`, `Food`, `Rng`) is engine-free by design, so
+`tests/snake_tests.cpp` covers it with no window or GPU: RNG determinism and
+range, reset/move/grow, reversal rejection and turn queueing, self-collision,
+and food-never-on-body over 500 seeded respawns. Build with
+`-DSNAKE_BUILD_TESTS=OFF` to skip.
 
 Controls: WASD or arrows to steer, Enter/Space to start or restart,
 Escape/P to pause, Q to quit. The snake moves 10 cells per second regardless

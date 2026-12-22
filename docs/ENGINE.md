@@ -49,6 +49,7 @@ include/snake/EngineGame.h Engine::Application subclass: renderer, actions, phas
 src/SnakeSim.cpp           snake model implementation (pure simulation)
 src/EngineGame.cpp         engine integration: Initialize/ProcessInput/FixedUpdate/Render
 src/main.cpp               entry point (--frames, --seed)
+tests/snake_tests.cpp      headless unit tests for the pure simulation model
 ```
 
 Design rules this port follows:
@@ -95,5 +96,12 @@ Design rules this port follows:
   build of the engine; its README previously listed Windows as unverified.
 - The game builds against the staged engine package and runs:
   `build\snake.exe --frames 60` exits 0.
+- Headless simulation tests (`tests/snake_tests.cpp`, `ctest` target
+  `simulation-model`) build clean under MSVC /W4. Running them on this
+  machine is blocked by its Device Guard / WDAC enterprise signing policy
+  (CodeIntegrity event 3077: unsigned exes outside an allowlist cannot
+  start; the engine repo hit the same wall with `Physics2DTests.exe`). They
+  run anywhere unsigned exes are allowed, e.g. Linux CI or a developer
+  machine without WDAC enforcement.
 - Interactive window behavior (rendering, input feel) has not been manually
   play-tested yet; run `.\build\snake.exe` to try it.
