@@ -24,3 +24,6 @@ Thumbs.db
 
 # Perch workspace files stay local
 .perch/
+
+# Throwaway scratch scripts (conflict-resolution helpers, one-off probes)
+_tmp_*
