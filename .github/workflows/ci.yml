@@ -68,8 +68,17 @@ jobs:
       - name: Build game
         run: cmake --build build --parallel 2
 
-      - name: Run simulation-model and CLI tests
+      - name: Run simulation, rules, and CLI tests
         run: ctest --test-dir build --output-on-failure --no-tests=error
+
+      - name: Sanitizer build and tests (ASan+UBSan, headless)
+        run: |
+          cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+          cmake --build build-sanitize --target snake-tests --parallel 2
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+            ctest --test-dir build-sanitize --output-on-failure --no-tests=error
 
       - name: Headless smoke render (Xvfb, software GL)
         run: timeout 60s xvfb-run -a ./build/snake --frames 60
