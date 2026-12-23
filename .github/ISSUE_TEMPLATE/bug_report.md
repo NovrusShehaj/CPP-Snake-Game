@@ -2,7 +2,7 @@
 name: Bug report
 about: Report a problem with the game, build, or tests
 title: "bug: "
-labels: ""
+labels: "bug"
 assignees: ""
 ---
 

@@ -60,7 +60,7 @@ src/Cli.cpp                 command-line parser implementation
 src/EngineGame.cpp          engine integration: Initialize/ProcessInput/FixedUpdate/Render
 src/main.cpp                entry point (--frames, --seed, --wrap, --test-win, --help)
 tests/snake_tests.cpp       headless unit tests for model, game rules, and CLI
-assets/audio/*.wav          sound effects copied next to the build by CMake
+assets/audio/*.wav          sound effects copied next to the executable by CMake
 scripts/build.ps1           Windows: stage engine, then configure/build the game
 scripts/build_engine.ps1    Windows: verify engine pin, build + install engine
 scripts/engine-commit.txt   pinned GameEngine commit + pin notes
@@ -69,6 +69,8 @@ docs/ENGINE.md              this architecture guide
 docs/screenshots/           README screenshots
 legacy/sfml/                original SFML 2 version, kept for reference only
 .github/workflows/ci.yml    CI: Linux (tests, ASan+UBSan, Xvfb smoke) + Windows MSVC
+.github/workflows/release.yml  Tag-triggered Linux/Windows release artifacts
+.github/dependabot.yml      Weekly github-actions updates
 .github/                    PR and issue templates
 CHANGELOG.md                release history
 ```
@@ -114,8 +116,11 @@ Design rules this port follows:
 - **Wrap mode.** `--wrap` makes `Snake::Move(true)` wrap the head across board
   edges; `GameSession` then skips the wall check (self-collision still ends
   the run).
-- **Audio is best-effort.** `AudioState` creates an `AssetManager` rooted at
-  `SNAKE_ASSET_ROOT` (CMake copies `assets/` next to the build), loads
+- **Audio is best-effort.** `AudioState` creates an `AssetManager` with the
+  default root resolved by `AssetManager::ResolveRoot()` (`ENGINE_ASSET_ROOT`
+  override, `./assets`, `<executable dir>/assets`, or packaged
+  `share/GameEngine/assets`). CMake copies `assets/` next to the executable as
+  a post-build step, so release archives are relocatable. It loads
   `audio/start.wav`, `eat.wav`, `game_over.wav`, and `win.wav`, and plays them
   on a SFX bus through `AudioSystem`. If a real audio device cannot be opened
   (headless CI hosts), it falls back to the engine's null-device mixer; any
@@ -165,6 +170,19 @@ It covers:
   `snake --frames 60` under Xvfb with software GL.
 - **Windows (Server 2022, MSVC Release):** installs `glfw3` via vcpkg, builds
   and stages the pinned engine, builds the game, and runs `ctest`.
+
+`.github/workflows/release.yml` runs on `v*` tag pushes (or manually via
+`workflow_dispatch` with an existing tag): both platform jobs build/test the
+tagged commit, package the executable + `assets/` (+ `glfw3.dll` on Windows)
+with docs, and a publish job writes `SHA256SUMS.txt` and creates or updates the
+GitHub release with those files. `main` is protected and requires PRs plus the
+Linux and Windows CI checks.
+
+GitHub does not expose Actions secrets to Dependabot-triggered workflows, so
+the CI jobs skip engine-dependent steps for Dependabot PRs and print a notice;
+the post-merge `main` push CI validates the update. Dependabot
+(`.github/dependabot.yml`) checks `github-actions` weekly. See the README for
+the step-by-step fine-grained PAT rotation guide for `ENGINE_REPO_TOKEN`.
 
 ## What the engine gives this project for free
 
