@@ -34,11 +34,6 @@ function(snake_enable_warnings target)
   endif()
 endfunction()
 
-# Sound effects are copied next to the build tree and located via
-# SNAKE_ASSET_ROOT so the game can run from any working directory.
-file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/assets" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
-file(TO_CMAKE_PATH "${CMAKE_CURRENT_BINARY_DIR}/assets" SNAKE_ASSET_ROOT)
-
 add_executable(snake
   src/main.cpp
   src/Cli.cpp
@@ -48,9 +43,17 @@ add_executable(snake
 )
 
 target_include_directories(snake PRIVATE include)
-target_compile_definitions(snake PRIVATE SNAKE_ASSET_ROOT="${SNAKE_ASSET_ROOT}")
 target_link_libraries(snake PRIVATE GameEngine::Engine)
 snake_enable_warnings(snake)
+
+# Copy sound effects next to the executable. AssetManager::ResolveRoot finds
+# them via ENGINE_ASSET_ROOT, ./assets, or the executable's own assets/ folder.
+add_custom_command(TARGET snake POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+    "$<TARGET_FILE_DIR:snake>/assets"
+  COMMENT "Copying assets next to snake"
+)
 
 if(SNAKE_BUILD_TESTS)
   # The rules model, CLI parser, and simulation are engine-free by design, so
