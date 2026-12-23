@@ -67,10 +67,23 @@ void Snake::ApplyQueuedDirection() {
   }
 }
 
-void Snake::Move() {
+void Snake::Move(bool wrap) {
   const Cell head = mBody.front();
   const Cell step = CellOf(mDirection);
-  mBody.push_front(Cell{head.x + step.x, head.y + step.y});
+  Cell next{head.x + step.x, head.y + step.y};
+  if (wrap) {
+    if (next.x < 0) {
+      next.x = kBoardCellsX - 1;
+    } else if (next.x >= kBoardCellsX) {
+      next.x = 0;
+    }
+    if (next.y < 0) {
+      next.y = kBoardCellsY - 1;
+    } else if (next.y >= kBoardCellsY) {
+      next.y = 0;
+    }
+  }
+  mBody.push_front(next);
   mBody.pop_back();
 }
 

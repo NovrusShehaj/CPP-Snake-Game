@@ -1,15 +1,20 @@
-// Headless unit tests for the pure simulation model and CLI parser (no engine,
-// no window, no GL). The game logic is deterministic and engine-free precisely
-// so it can be tested this way. Build with CMake (option SNAKE_BUILD_TESTS) and
-// run; prints every failing check and exits non-zero if any check fails.
+// Headless unit tests for the simulation model, game-session rules, and CLI
+// parser (no engine, no window, no GL). The logic is deterministic and
+// engine-free precisely so it can be tested this way. Build with CMake
+// (option SNAKE_BUILD_TESTS) and run; prints every failing check and exits
+// non-zero if any check fails.
 
 #include "snake/Cli.h"
 #include "snake/Food.h"
+#include "snake/GameSession.h"
 #include "snake/Rng.h"
 #include "snake/Snake.h"
 
+#include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <string>
+#include <vector>
 
 using namespace snake;
 
@@ -78,6 +83,18 @@ void TestSnakeMove() {
   Check(snake.Head() == Cell{before.x + 1, before.y}, "Snake.Move: head advances right");
   Check(snake.Body().size() == static_cast<std::size_t>(Snake::kStartLength),
         "Snake.Move: length unchanged without Grow");
+}
+
+void TestSnakeMoveWrap() {
+  Snake snake;
+  snake.Reset();
+  for (int i = 0; i < kBoardCellsX / 2 - 1; ++i) {
+    snake.Move(true); // 19 moves: head reaches the right edge (x = 39)
+  }
+  Check(snake.Head() == Cell{kBoardCellsX - 1, kBoardCellsY / 2},
+        "Snake.Move(wrap): reaches right edge");
+  snake.Move(true);
+  Check(snake.Head() == Cell{0, kBoardCellsY / 2}, "Snake.Move(wrap): wraps to left edge");
 }
 
 void TestSnakeGrow() {
@@ -202,6 +219,232 @@ void TestFoodFullBoardReturnsFalse() {
   Check(!food.HasFood(), "Food.Respawn: HasFood stays false on failure");
 }
 
+// --- GameSession (rules) ----------------------------------------------------
+
+class FakeHighScoreStore final : public HighScoreStore {
+public:
+  explicit FakeHighScoreStore(std::int64_t initial = 0) : m_Stored(initial) {}
+
+  std::int64_t Load() override {
+    ++loads;
+    return m_Stored;
+  }
+
+  void Save(int highScore) override {
+    saves.push_back(highScore);
+    m_Stored = highScore;
+  }
+
+  std::vector<int> saves;
+  int loads = 0;
+
+private:
+  std::int64_t m_Stored;
+};
+
+void Advance(GameSession &session, int ticks) {
+  for (int i = 0; i < ticks; ++i) {
+    session.Tick();
+  }
+}
+
+void TestSessionInitialState() {
+  FakeHighScoreStore store(7);
+  GameSession session(3763, store);
+  Check(session.Phase() == GamePhase::Title, "Session: starts on Title");
+  Check(session.Score() == 0, "Session: starts with score 0");
+  Check(session.HighScore() == 7, "Session: high score loaded from store");
+  Check(session.Seed() == 3763, "Session: seed stored");
+  Check(!session.WrapWalls(), "Session: wrap mode off by default");
+  Check(session.SnakeState().Body().size() == static_cast<std::size_t>(Snake::kStartLength),
+        "Session: snake starts at kStartLength");
+  Check(session.FoodState().HasFood(), "Session: title screen has food");
+  Check(session.MoveIntervalTicks() == kBaseTicksPerCellMove,
+        "Session: score 0 uses base move interval");
+  Check(store.loads == 1, "Session: store loaded once at construction");
+}
+
+void TestSessionHighScoreClamp() {
+  FakeHighScoreStore negative(-42);
+  GameSession low(1, negative);
+  Check(low.HighScore() == 0, "Session: negative stored high score clamps to 0");
+
+  FakeHighScoreStore huge(9999999999999LL);
+  GameSession high(1, huge);
+  Check(high.HighScore() == std::numeric_limits<int>::max(),
+        "Session: huge stored high score clamps to int max");
+}
+
+void TestSessionPauseResumeAndFocus() {
+  FakeHighScoreStore store(0);
+  GameSession session(0x5DEECE66Dull, store);
+  Check(!session.QueueDirection(Direction::Up), "Session: direction ignored on Title");
+  session.OnFocusLost();
+  Check(session.Phase() == GamePhase::Title, "Session: focus loss on Title is a no-op");
+
+  session.StartNewRun();
+  Check(session.Phase() == GamePhase::Playing, "Session: StartNewRun enters Playing");
+  Check(session.QueueDirection(Direction::Left) == false,
+        "Session: reversal ignored while Playing");
+  Check(session.QueueDirection(Direction::Up), "Session: perpendicular turn accepted");
+
+  Advance(session, kBaseTicksPerCellMove - 1);
+  Check(session.SnakeState().Head() == Cell{kBoardCellsX / 2, kBoardCellsY / 2},
+        "Session: move waits for full interval");
+  session.Pause();
+  Check(session.Phase() == GamePhase::Paused, "Session: Pause enters Paused");
+  const int pausedTicks = session.TickCounter();
+  Advance(session, 12);
+  Check(session.SnakeState().Head() == Cell{kBoardCellsX / 2, kBoardCellsY / 2},
+        "Session: paused ticks do not move snake");
+  Check(session.TickCounter() == pausedTicks, "Session: paused ticks do not advance counter");
+  Check(!session.QueueDirection(Direction::Down), "Session: direction ignored while Paused");
+
+  session.Resume();
+  Check(session.Phase() == GamePhase::Playing, "Session: Resume returns to Playing");
+  session.Tick();
+  // The sixth tick completes across the pause and applies the buffered Up turn.
+  Check(session.SnakeState().Head() == Cell{kBoardCellsX / 2, kBoardCellsY / 2 - 1},
+        "Session: tick progress preserved across pause and buffered turn applies");
+  session.OnFocusLost();
+  Check(session.Phase() == GamePhase::Paused, "Session: focus loss auto-pauses Playing");
+  session.OnFocusLost();
+  Check(session.Phase() == GamePhase::Paused, "Session: focus loss keeps Paused");
+  session.Resume();
+  session.QueueDirection(Direction::Up);
+  Check(session.Phase() == GamePhase::Playing, "Session: resumed and playing");
+}
+
+void TestSessionScoringAndSaves() {
+  FakeHighScoreStore store(0);
+  GameSession session(3763, store);
+  const Cell head = session.SnakeState().Head();
+  const Cell food = session.FoodState().Position();
+  Check(food == Cell{24, 15}, "Session setup: seed 3763 places food directly ahead");
+  session.StartNewRun();
+  Check(session.FoodState().Position() == food, "Session: restart reseeds the RNG");
+
+  const int ticksToFood = (food.x - head.x) * kBaseTicksPerCellMove;
+  Advance(session, ticksToFood - 1);
+  Check(session.Score() == 0, "Session: no score before reaching food");
+  Check(store.saves.empty(), "Session: store untouched before first point");
+
+  const TickEvents events = session.Tick();
+  Check(events.ate, "Session: eating emits ate event");
+  Check(!events.gameOver && !events.won, "Session: eating emits no end event");
+  Check(session.Score() == 1, "Session: eating increments score");
+  Check(session.HighScore() == 1, "Session: new best updates high score");
+  Check(session.SnakeState().Body().size() ==
+            static_cast<std::size_t>(Snake::kStartLength) + 1,
+        "Session: eating grows snake");
+  Check(store.saves.size() == 1 && store.saves[0] == 1,
+        "Session: new high score saved immediately");
+  Check(session.FoodState().HasFood(), "Session: new food spawned after eating");
+
+  session.SaveHighScore();
+  Check(store.saves.size() == 2 && store.saves[1] == 1,
+        "Session: explicit high-score save writes current best");
+
+  session.StartNewRun();
+  Check(session.Score() == 0, "Session: restart resets score");
+  Check(session.HighScore() == 1, "Session: restart keeps high score");
+  Check(session.SnakeState().Body().size() == static_cast<std::size_t>(Snake::kStartLength),
+        "Session: restart resets snake length");
+
+  // Beating an existing record is what triggers a save; lower scores do not.
+  FakeHighScoreStore record(5);
+  GameSession ahead(3763, record);
+  ahead.StartNewRun();
+  Advance(ahead, ticksToFood);
+  Check(ahead.Score() == 1 && ahead.HighScore() == 5, "Session: score below best keeps record");
+  Check(record.saves.empty(), "Session: no save unless the best improves");
+}
+
+void TestSessionWallDeathAndRestart() {
+  FakeHighScoreStore store(0);
+  GameSession session(0x5DEECE66Dull, store); // food at (31, 9), off the start row
+  session.StartNewRun();
+  Advance(session, (kBoardCellsX / 2 - 1) * kBaseTicksPerCellMove); // 19 moves to x = 39
+  Check(session.Phase() == GamePhase::Playing, "Session: alive at the right edge");
+  Check(session.SnakeState().Head() == Cell{kBoardCellsX - 1, kBoardCellsY / 2},
+        "Session: head reaches last column before wall");
+
+  TickEvents events;
+  for (int i = 0; i < kBaseTicksPerCellMove; ++i) {
+    events = session.Tick();
+  }
+  Check(events.gameOver, "Session: wall collision emits gameOver event");
+  Check(!events.ate && !events.won, "Session: wall death emits no eat/win event");
+  Check(session.Phase() == GamePhase::GameOver, "Session: wall collision sets GameOver");
+
+  session.StartNewRun();
+  Check(session.Phase() == GamePhase::Playing, "Session: restart from GameOver enters Playing");
+  Check(session.Score() == 0, "Session: restart clears score after death");
+  Check(session.SnakeState().Head() == Cell{kBoardCellsX / 2, kBoardCellsY / 2},
+        "Session: restart re-centres snake");
+}
+
+void TestSessionWrapMode() {
+  FakeHighScoreStore store(0);
+  GameSession session(0x5DEECE66Dull, store, true);
+  Check(session.WrapWalls(), "Session: wrap mode flag stored");
+  session.StartNewRun();
+  Advance(session, (kBoardCellsX / 2) * kBaseTicksPerCellMove); // 20 moves right
+  Check(session.Phase() == GamePhase::Playing, "Session: wrap mode survives crossing edge");
+  Check(session.SnakeState().Head() == Cell{0, kBoardCellsY / 2},
+        "Session: wrap mode wraps head to opposite edge");
+}
+
+void TestSessionWinTransition() {
+  FakeHighScoreStore store(0);
+  int placements = 0;
+  GameSession session(
+      3763, store, false,
+      [&placements](Food &food, const Snake &snake, Rng &rng) {
+        ++placements; // 1: construction, 2: StartNewRun, 3: after eating -> full board
+        if (placements == 3) {
+          return false;
+        }
+        return food.Respawn(snake, rng);
+      });
+  session.StartNewRun();
+  const int ticksToFood =
+      (session.FoodState().Position().x - session.SnakeState().Head().x) * kBaseTicksPerCellMove;
+  TickEvents events;
+  for (int i = 0; i < ticksToFood; ++i) {
+    events = session.Tick();
+  }
+  Check(events.ate, "Session: win tick still reports eating");
+  Check(events.won, "Session: full board emits won event");
+  Check(!events.gameOver, "Session: win does not emit gameOver event");
+  Check(session.Phase() == GamePhase::Won, "Session: full board sets Won phase");
+  Check(session.Score() == 1 && session.HighScore() == 1, "Session: win updates score/high score");
+  Check(store.saves.size() == 1 && store.saves[0] == 1,
+        "Session: win saves new high score immediately");
+
+  session.StartNewRun();
+  Check(session.Phase() == GamePhase::Playing, "Session: restart from Won enters Playing");
+  Check(session.Score() == 0, "Session: restart from Won resets score");
+  Check(session.HighScore() == 1, "Session: restart from Won keeps high score");
+  Check(session.FoodState().HasFood(), "Session: restart from Won places food");
+}
+
+void TestSessionWinHookAndSpeedRamp() {
+  FakeHighScoreStore store(0);
+  GameSession session(1, store);
+  session.ShowWinForTesting();
+  Check(session.Phase() == GamePhase::Won, "Session: ShowWinForTesting enters Won");
+
+  Check(MoveIntervalTicksForScore(0) == 6, "Speed ramp: score 0 -> 6 ticks/cell");
+  Check(MoveIntervalTicksForScore(4) == 6, "Speed ramp: score 4 -> 6 ticks/cell");
+  Check(MoveIntervalTicksForScore(5) == 5, "Speed ramp: score 5 -> 5 ticks/cell");
+  Check(MoveIntervalTicksForScore(10) == 4, "Speed ramp: score 10 -> 4 ticks/cell");
+  Check(MoveIntervalTicksForScore(15) == 3, "Speed ramp: score 15 -> 3 ticks/cell");
+  Check(MoveIntervalTicksForScore(9999) == kMinTicksPerCellMove,
+        "Speed ramp: interval floors at kMinTicksPerCellMove");
+  Check(MoveIntervalTicksForScore(-5) == 6, "Speed ramp: negative score clamps to base");
+}
+
 // --- CLI --------------------------------------------------------------------
 
 void TestCliDefaults() {
@@ -212,17 +455,21 @@ void TestCliDefaults() {
         "Cli: no arguments is Ok");
   Check(options.seed == 0x5DEECE66Dull, "Cli: default seed preserved");
   Check(options.frameLimit == 0, "Cli: default frame limit is 0");
+  Check(!options.wrapWalls, "Cli: wrap mode off by default");
+  Check(!options.testWin, "Cli: test-win off by default");
   Check(error.empty(), "Cli: no error text on success");
 }
 
 void TestCliParsesOptions() {
-  const char *argv[] = {"snake", "--frames", "60", "--seed=42"};
+  const char *argv[] = {"snake", "--frames", "60", "--seed=42", "--wrap", "--test-win"};
   Options options;
   std::string error;
-  Check(ParseCommandLine(4, argv, options, error) == ParseStatus::Ok,
-        "Cli: parses --frames and --seed");
+  Check(ParseCommandLine(6, argv, options, error) == ParseStatus::Ok,
+        "Cli: parses all supported options");
   Check(options.frameLimit == 60, "Cli: --frames value parsed");
   Check(options.seed == 42, "Cli: --seed value parsed");
+  Check(options.wrapWalls, "Cli: --wrap sets wrap mode");
+  Check(options.testWin, "Cli: --test-win sets test-win flag");
   Check(error.empty(), "Cli: no error text after valid options");
 }
 
@@ -289,6 +536,7 @@ int main() {
   TestRngDeterministic();
   TestSnakeReset();
   TestSnakeMove();
+  TestSnakeMoveWrap();
   TestSnakeGrow();
   TestSnakeQueueRejectsReversal();
   TestSnakeQueueAppliesInOrder();
@@ -297,6 +545,14 @@ int main() {
   TestFoodNeverOnSnake();
   TestFoodAvoidsGrowingSnake();
   TestFoodFullBoardReturnsFalse();
+  TestSessionInitialState();
+  TestSessionHighScoreClamp();
+  TestSessionPauseResumeAndFocus();
+  TestSessionScoringAndSaves();
+  TestSessionWallDeathAndRestart();
+  TestSessionWrapMode();
+  TestSessionWinTransition();
+  TestSessionWinHookAndSpeedRamp();
   TestCliDefaults();
   TestCliParsesOptions();
   TestCliHelp();

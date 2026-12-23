@@ -2,24 +2,37 @@
 
 The classic snake game, rebuilt on [GameEngine](https://github.com/NovrusShehaj/2D-3D-GameEngine):
 a C++17 engine with its own window abstraction, OpenGL 3.3 renderer, input
-actions, gameplay framework, and save system. SFML is gone; the engine is the
-dependency (see [docs/ENGINE.md](docs/ENGINE.md) for the full architecture).
+actions, audio system, gameplay framework, and save system. SFML is gone; the
+engine is the dependency (see [docs/ENGINE.md](docs/ENGINE.md) for the full
+architecture).
+
+## Screenshots
+
+| Title | Gameplay |
+| --- | --- |
+| ![Title screen](docs/screenshots/title.png) | ![Gameplay](docs/screenshots/gameplay.png) |
+| **Paused** | **Game over** |
+| ![Paused](docs/screenshots/paused.png) | ![Game over](docs/screenshots/gameover.png) |
+| **Win** | |
+| ![Win screen](docs/screenshots/win.png) | |
 
 ## What changed from the SFML version
 
 | Area | SFML version (`legacy/sfml/`) | Engine version (this build) |
 | --- | --- | --- |
 | Window/graphics | SFML 2 window, per-segment `RectangleShape` | Engine `Application` + `RenderDevice`, batched `SpriteBatch`/`DebugDraw` |
-| Timing | Fake: `mTimeSinceLastMove += mMoveDelay` at a 10 FPS cap | Real fixed-step: engine `FixedUpdate` at 60 Hz, snake moves every 6 ticks |
-| Input | Four booleans, last-`if`-wins flicker, no reversal guard | Engine action map (WASD/arrows + gamepad-ready), queued turns, 180-degree reversal rejected |
+| Timing | Fake: `mTimeSinceLastMove += mMoveDelay` at a 10 FPS cap | Real fixed-step: engine `FixedUpdate` at 60 Hz, 10 cells/s base speed ramping to 20 cells/s |
+| Input | Four booleans, last-`if`-wins flicker, no reversal guard | Engine action map (WASD/arrows, D-pad/left stick, A confirm, Start pause), queued turns, 180-degree reversal rejected |
 | Food | `std::rand()`, unseeded, could spawn inside the snake | Seeded SplitMix64 RNG (`--seed=`), never spawns on the body |
-| Game over | `mWindow.close()`: the game just vanished | Title / playing / paused / game-over states with score and restart |
-| Score | None | Score + persisted high score (engine `SaveFile`, atomic writes) |
-| Build | POSIX-only Makefile (`mkdir -p`, `rm -rf`) | CMake (Linux + Windows CI jobs, Windows one-shot PowerShell build) |
+| Game over | `mWindow.close()`: the game just vanished | Title / playing / paused / game-over / won states with score and restart |
+| Score | None | Score + persisted high score (engine `SaveFile`, atomic writes, saved immediately on a new best) |
+| Extras | None | Focus-loss auto-pause, wrap-around mode (`--wrap`), speed ramp, sound effects, gamepad support |
+| Build | POSIX-only Makefile (`mkdir -p`, `rm -rf`) | CMake + presets (Linux + Windows CI jobs, Windows one-shot PowerShell build) |
 
 The original SFML 2 sources and Makefile are preserved under
 [`legacy/sfml/`](legacy/sfml/) for reference only. The engine build lives in
-`include/snake/` and `src/` (`main.cpp`, `EngineGame.cpp`, `SnakeSim.cpp`).
+`include/snake/` and `src/` (`main.cpp`, `Cli.cpp`, `GameSession.cpp`,
+`EngineGame.cpp`, `SnakeSim.cpp`).
 
 ## Build (Windows)
 
@@ -33,7 +46,8 @@ Requirements:
   [`scripts/engine-commit.txt`](scripts/engine-commit.txt), sitting next to
   this repo as `../2D-3D-GameEngine`. `scripts/build_engine.ps1` checks the
   checkout against the pin and fails with the exact `git checkout` command if
-  it differs.
+  it differs. (GameEngine v0.1.0 is not tagged yet, so the pin is a tested
+  commit SHA.)
 
 ```powershell
 git clone https://github.com/NovrusShehaj/2D-3D-GameEngine ..\2D-3D-GameEngine
@@ -92,6 +106,26 @@ Any existing engine install also works via
 `-DCMAKE_PREFIX_PATH=/path/to/install` or
 `-DGameEngine_DIR=/path/to/install/lib/cmake/GameEngine`.
 
+Once `.engine-stage/` is populated, `CMakePresets.json` provides Ninja
+`release`/`debug` presets (Linux or a Developer shell) and Visual Studio 2022
+`windows-release`/`windows-debug` presets (set `VCPKG_ROOT` to your vcpkg
+checkout):
+
+```sh
+# Linux (or a shell with Ninja + MSVC/vcpkg toolchain available):
+cmake --preset release
+cmake --build --preset release
+ctest --preset release --output-on-failure
+```
+
+```powershell
+# Windows (plain PowerShell works; the VS generator finds MSVC itself):
+$env:VCPKG_ROOT = "$env:USERPROFILE\vcpkg"
+cmake --preset windows-release
+cmake --build --preset windows-release
+ctest --preset windows-release --output-on-failure
+```
+
 ## Run and test
 
 ```sh
@@ -99,7 +133,9 @@ Any existing engine install also works via
 ./build/snake --help             # show options
 ./build/snake --frames 60        # render 60 frames and exit (smoke test)
 ./build/snake --seed=42          # deterministic food sequence
-ctest --test-dir build --output-on-failure   # headless simulation + CLI tests
+./build/snake --wrap             # wrap around edges instead of dying at walls
+./build/snake --test-win         # start on the win overlay (UI test hook)
+ctest --test-dir build --output-on-failure   # headless unit tests
 ```
 
 On a headless Linux box, run the smoke test under Xvfb:
@@ -108,19 +144,42 @@ On a headless Linux box, run the smoke test under Xvfb:
 `--frames` requires a non-negative integer and `--seed` an unsigned 64-bit
 integer (`--seed=N`). Invalid options print usage and exit with code 1.
 
-The simulation model (`Snake`, `Food`, `Rng`) and CLI parser (`Cli`) are
-engine-free by design, so `tests/snake_tests.cpp` covers them with no window or
-GPU: RNG determinism and range, reset/move/grow, reversal/duplicate rejection,
-turn queueing and cap, self-collision, occupancy, food never spawning on the
-snake over 500 seeded respawns, food placement with a 203-segment snake,
-full-board failure, board bounds, and CLI parsing (defaults, help, malformed
-values). Configure with `-DSNAKE_BUILD_TESTS=OFF` to skip building them.
+The rules and simulation code (`Snake`, `Food`, `Rng`, `GameSession`, `Cli`)
+is engine-free by design, so `tests/snake_tests.cpp` covers it with no window
+or GPU: RNG determinism and range, reset/move/grow, wrap movement,
+reversal/duplicate rejection, turn queueing and cap, self-collision, occupancy,
+food placement (never on the snake over 500 seeded respawns, a 203-segment
+snake, full-board failure), board bounds, CLI parsing, and game-session rules
+(scoring, immediate high-score save and clamping, wall death, win transition,
+pause/resume, focus auto-pause, restart, wrap mode, speed ramp, event flags).
+Configure with `-DSNAKE_BUILD_TESTS=OFF` to skip building them.
 
 Controls: WASD or arrows to steer, Enter/Space to start, restart, or replay,
-Escape/P to pause, Q to quit. The game auto-pauses when the window loses focus;
-filling the board triggers `YOU WIN!`; a new best score is saved to the engine
-save file immediately. The snake moves 10 cells per second regardless of
-display refresh rate.
+Escape/P to pause, Q to quit. Gamepads are also bound through the engine's
+action map: D-pad or left stick steers, A confirms, Start pauses.
+
+Gameplay: the game auto-pauses when the window loses focus; the snake starts
+at 10 cells/s and speeds up every 5 points down to 20 cells/s; filling the
+board triggers `YOU WIN!`; a new best score is saved to the engine save file
+immediately; sound effects play for start, eating, game over, and win.
+
+## Save data and resetting the high score
+
+The best score is stored by the engine's `SaveFile` as
+`snake-highscore` in the per-user save directory (`%APPDATA%\CPPSnakeGame` on
+Windows, XDG data directory on Linux). The engine keeps a `snake-highscore.bak`
+backup and recovers from it when the main file is missing, so **to fully reset
+the high score delete both files**:
+
+```powershell
+Remove-Item "$env:APPDATA\CPPSnakeGame\snake-highscore",
+            "$env:APPDATA\CPPSnakeGame\snake-highscore.bak"
+```
+
+```sh
+rm -f ~/.local/share/CPPSnakeGame/snake-highscore \
+      ~/.local/share/CPPSnakeGame/snake-highscore.bak
+```
 
 ## Continuous integration
 
@@ -128,8 +187,9 @@ display refresh rate.
 and pull requests:
 
 - **Linux (Ubuntu 24.04):** checks out the pinned engine commit, builds and
-  installs it into `.engine-stage/`, builds the game, runs `ctest`, and
-  smoke-runs `snake --frames 60` under Xvfb with software GL.
+  installs it into `.engine-stage/`, builds the game, runs `ctest`, builds and
+  runs the headless tests under ASan+UBSan, and smoke-runs `snake --frames 60`
+  under Xvfb with software GL.
 - **Windows (Server 2022, MSVC Release):** installs glfw3 via vcpkg, builds and
   stages the pinned engine, builds the game, and runs `ctest`.
 
@@ -137,6 +197,10 @@ The engine repo is currently private, so CI needs a repository secret named
 `ENGINE_REPO_TOKEN` (a read-only token with access to
 `NovrusShehaj/2D-3D-GameEngine`). If the engine repo becomes public, the
 workflow falls back to the default `GITHUB_TOKEN` automatically.
+
+See [CHANGELOG.md](CHANGELOG.md) for release history and
+[`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) /
+[`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/) when contributing.
 
 ## Legacy SFML version
 
@@ -154,15 +218,20 @@ make
 ## Project layout
 
 ```
-include/snake/              engine-port headers (Grid, Snake, Food, Rng, Cli, EngineGame)
-src/                        engine-port sources (main, Cli, EngineGame, SnakeSim)
-tests/snake_tests.cpp       headless unit tests for simulation model and CLI
+include/snake/              headers (Grid, Snake, Food, Rng, GameSession, Cli, EngineGame)
+src/                        sources (main, Cli, GameSession, EngineGame, SnakeSim)
+tests/snake_tests.cpp       headless unit tests (model, rules, CLI)
+assets/audio/               sound effects copied next to the build by CMake
 scripts/build.ps1           Windows one-shot build (stage engine + build game)
 scripts/build_engine.ps1    stage the pinned engine into .engine-stage/
-scripts/engine-commit.txt   pinned GameEngine commit
+scripts/engine-commit.txt   pinned GameEngine commit + pin notes
+CMakePresets.json           Ninja release/debug + Windows VS 2022 presets
 docs/ENGINE.md              architecture: how the game consumes the engine
+docs/screenshots/           README screenshots (960x720)
 legacy/sfml/                original SFML 2 implementation (reference only)
-.github/workflows/ci.yml    CI: Linux build/tests/smoke + Windows MSVC build/tests
+.github/workflows/ci.yml    CI: Linux (tests, sanitizers, smoke) + Windows MSVC
+.github/                    PR and issue templates
+CHANGELOG.md                release history
 ```
 
 ## License

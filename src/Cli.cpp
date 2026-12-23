@@ -52,6 +52,16 @@ ParseStatus ParseCommandLine(int argc, const char *const *argv, Options &options
       return ParseStatus::Help;
     }
 
+    if (argument == "--wrap") {
+      options.wrapWalls = true;
+      continue;
+    }
+
+    if (argument == "--test-win") {
+      options.testWin = true;
+      continue;
+    }
+
     if (argument == "--frames") {
       if (i + 1 >= argc || !argv[i + 1] ||
           !ParseNonNegativeInt(argv[++i], options.frameLimit)) {
@@ -77,9 +87,11 @@ ParseStatus ParseCommandLine(int argc, const char *const *argv, Options &options
 }
 
 const char *UsageText() {
-  return "Usage: snake [--frames N] [--seed=N]\n"
+  return "Usage: snake [--frames N] [--seed=N] [--wrap] [--test-win]\n"
          "  --frames N   render N frames then exit (0 = run until quit)\n"
          "  --seed=N     food RNG seed (unsigned 64-bit integer)\n"
+         "  --wrap       wrap around board edges instead of ending at walls\n"
+         "  --test-win   start on the win overlay (UI test hook)\n"
          "  -h, --help   show this help\n";
 }
 

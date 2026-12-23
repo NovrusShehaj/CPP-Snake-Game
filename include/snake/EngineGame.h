@@ -1,6 +1,6 @@
 // Engine-facing snake game: the Engine::Application subclass that owns the
-// window, renderer, input actions, state stack, and the deterministic
-// fixed-step simulation. See docs/ENGINE.md for the architecture.
+// window, renderer, input actions, audio, and engine wiring. Rules and state
+// live in the engine-free GameSession (see snake/GameSession.h).
 #ifndef SNAKE_GAME_H
 #define SNAKE_GAME_H
 
@@ -13,29 +13,23 @@
 #include "Engine/Render2D/SpriteBatch.hpp"
 #include "Engine/Render2D/TextRenderer.hpp"
 
-#include "snake/Food.h"
-#include "snake/Grid.h"
-#include "snake/Rng.h"
-#include "snake/Snake.h"
+#include "snake/GameSession.h"
 
 #include <cstdint>
 #include <memory>
 
 namespace snake {
 
-// One simulation tick. The snake moves on a fixed cadence independent of the
-// render rate: at 60 Hz fixed steps with a 6-tick interval the snake moves
-// 10 cells per second, matching the SFML version's 10 FPS feel.
-constexpr int kTicksPerCellMove = 6;
+class AudioState;
 
-enum class GamePhase { Title, Playing, Paused, GameOver, Won };
-
-// Engine game. Pure simulation state (snake, food, rng, score, phase) lives
-// here and is updated only from FixedUpdate, so the whole game is
-// deterministic for a given input sequence and RNG seed.
+// Engine game. Pure simulation and rule state live in GameSession, which is
+// updated only from FixedUpdate, so the game is deterministic for a given
+// input sequence and RNG seed. This class translates engine input, audio, and
+// render hooks to the session.
 class EngineGame final : public Engine::Application {
 public:
-  explicit EngineGame(std::uint64_t seed);
+  explicit EngineGame(std::uint64_t seed, bool wrapWalls = false);
+  ~EngineGame() override;
 
   // 0 means "run until the player quits"; N > 0 renders N frames and closes,
   // which is how smoke tests and CI drive the game with a bounded frame count.
@@ -43,6 +37,9 @@ public:
     m_FrameLimit = frames;
     m_FrameLimitActive = frames > 0;
   }
+
+  // Test/debug hook: jump straight to the win overlay for UI verification.
+  void ShowWinOverlayForTesting();
 
   // Engine::Application hooks.
   void Initialize() override;
@@ -54,14 +51,11 @@ public:
   void OnWindowEvent(const Engine::WindowEvent &event) override;
 
 private:
-  // --- simulation -------------------------------------------------------
-  void ResetRun();
-  void StepSimulation();
+  enum class SoundId { Start, Eat, GameOver, Win };
+
   void HandleDirectionInput(const Engine::ActionFrame &input);
-  bool HeadLeavesBoard() const;
-  void EatFoodIfPresent();
-  void EndRun();
-  void SaveHighScore() const;
+  void InitializeAudio();
+  void PlaySound(SoundId sound);
 
   // --- rendering --------------------------------------------------------
   void RenderBoard(Engine::Render2D::SpriteBatch &batch,
@@ -89,15 +83,11 @@ private:
   Engine::ActionMap m_Actions;
   Engine::ActionLatch m_InputLatch;
 
-  // --- game state -------------------------------------------------------
-  Snake m_Snake;
-  Food m_Food;
-  Rng m_Rng;
-  std::uint64_t m_Seed;
-  int m_Score = 0;
-  int m_HighScore = 0;
-  int m_TickCounter = 0;
-  GamePhase m_Phase = GamePhase::Title;
+  // Declared before m_Session, which keeps a reference to the store.
+  std::unique_ptr<HighScoreStore> m_HighScoreStore;
+  GameSession m_Session;
+  std::unique_ptr<AudioState> m_Audio;
+
   bool m_FrameLimitActive = false;
   int m_FrameLimit = 0;
   int m_FramesRendered = 0;

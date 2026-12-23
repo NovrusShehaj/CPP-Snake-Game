@@ -2,15 +2,22 @@
 
 #include "snake/EngineGame.h"
 
+#include "Engine/Assets/AssetHandle.hpp"
+#include "Engine/Assets/AssetManager.hpp"
+#include "Engine/Assets/AssetTypes.hpp"
+#include "Engine/Audio/AudioSystem.hpp"
 #include "Engine/Gameplay/SaveGame.hpp"
+#include "Engine/Input/InputCodes.hpp"
 #include "Engine/Render/RenderTypes.hpp"
 
-#include <algorithm>
 #include <cstdint>
 #include <filesystem>
-#include <limits>
 #include <stdexcept>
 #include <string>
+
+#ifndef SNAKE_ASSET_ROOT
+#define SNAKE_ASSET_ROOT "assets"
+#endif
 
 namespace snake {
 
@@ -45,9 +52,22 @@ std::filesystem::path HighScorePath() {
   return Gameplay::DefaultSaveDirectory(kSaveApplication) / kSaveFileName;
 }
 
-} // namespace
+// Engine-backed high-score persistence via the engine's atomic SaveFile.
+class SaveFileHighScoreStore final : public HighScoreStore {
+public:
+  std::int64_t Load() override {
+    Gameplay::SaveData data;
+    const Gameplay::SaveReadResult result = Gameplay::SaveFile::Read(HighScorePath(), data);
+    return result.Ok() ? data.GetInt("highScore", 0) : 0;
+  }
 
-namespace {
+  void Save(int highScore) override {
+    Gameplay::SaveData data;
+    data.SetInt("highScore", highScore);
+    std::string error;
+    Gameplay::SaveFile::Write(HighScorePath(), data, error);
+  }
+};
 
 Engine::Config MakeDefaultConfig() {
   Engine::Config config;
@@ -60,10 +80,25 @@ Engine::Config MakeDefaultConfig() {
 
 } // namespace
 
-EngineGame::EngineGame(std::uint64_t seed)
-    : Application(MakeDefaultConfig()), m_Rng(seed), m_Seed(seed) {
+// Audio is best-effort: missing assets or a host with no audio device must
+// never prevent the game from running.
+class AudioState {
+public:
+  std::unique_ptr<Assets::AssetManager> assets;
+  std::unique_ptr<Audio::AudioSystem> audio;
+  Assets::AssetHandle<Assets::AudioAsset> start;
+  Assets::AssetHandle<Assets::AudioAsset> eat;
+  Assets::AssetHandle<Assets::AudioAsset> gameOver;
+  Assets::AssetHandle<Assets::AudioAsset> win;
+};
+
+EngineGame::EngineGame(std::uint64_t seed, bool wrapWalls)
+    : Application(MakeDefaultConfig()),
+      m_HighScoreStore(std::make_unique<SaveFileHighScoreStore>()),
+      m_Session(seed, *m_HighScoreStore, wrapWalls) {
   // Actions: four directions, plus pause/confirm/quit. Direction actions are
-  // buttons because snake is discrete: one press = one queued turn.
+  // buttons because snake is discrete: one press = one queued turn. Keyboard,
+  // gamepad D-pad, and left stick are bound to the same actions.
   m_Actions.AddAction("up", ActionType::Button);
   m_Actions.AddAction("down", ActionType::Button);
   m_Actions.AddAction("left", ActionType::Button);
@@ -72,14 +107,34 @@ EngineGame::EngineGame(std::uint64_t seed)
   m_Actions.AddAction("confirm", ActionType::Button);
   m_Actions.AddAction("quit", ActionType::Button);
 
-  m_Actions.SetBindings(ActUp, {InputBinding::FromKey(Key::W), InputBinding::FromKey(Key::Up)});
-  m_Actions.SetBindings(ActDown, {InputBinding::FromKey(Key::S), InputBinding::FromKey(Key::Down)});
-  m_Actions.SetBindings(ActLeft, {InputBinding::FromKey(Key::A), InputBinding::FromKey(Key::Left)});
-  m_Actions.SetBindings(ActRight, {InputBinding::FromKey(Key::D), InputBinding::FromKey(Key::Right)});
-  m_Actions.SetBindings(ActPause, {InputBinding::FromKey(Key::Escape), InputBinding::FromKey(Key::P)});
-  m_Actions.SetBindings(ActConfirm, {InputBinding::FromKey(Key::Enter), InputBinding::FromKey(Key::Space)});
+  m_Actions.SetBindings(ActUp,
+                        {InputBinding::FromKey(Key::W), InputBinding::FromKey(Key::Up),
+                         InputBinding::FromGamepadButton(GamepadButton::DpadUp),
+                         InputBinding::FromGamepadAxis(GamepadAxis::LeftY, -1.0f)});
+  m_Actions.SetBindings(ActDown,
+                        {InputBinding::FromKey(Key::S), InputBinding::FromKey(Key::Down),
+                         InputBinding::FromGamepadButton(GamepadButton::DpadDown),
+                         InputBinding::FromGamepadAxis(GamepadAxis::LeftY, 1.0f)});
+  m_Actions.SetBindings(ActLeft,
+                        {InputBinding::FromKey(Key::A), InputBinding::FromKey(Key::Left),
+                         InputBinding::FromGamepadButton(GamepadButton::DpadLeft),
+                         InputBinding::FromGamepadAxis(GamepadAxis::LeftX, -1.0f)});
+  m_Actions.SetBindings(ActRight,
+                        {InputBinding::FromKey(Key::D), InputBinding::FromKey(Key::Right),
+                         InputBinding::FromGamepadButton(GamepadButton::DpadRight),
+                         InputBinding::FromGamepadAxis(GamepadAxis::LeftX, 1.0f)});
+  m_Actions.SetBindings(ActPause,
+                        {InputBinding::FromKey(Key::Escape), InputBinding::FromKey(Key::P),
+                         InputBinding::FromGamepadButton(GamepadButton::Start)});
+  m_Actions.SetBindings(ActConfirm,
+                        {InputBinding::FromKey(Key::Enter), InputBinding::FromKey(Key::Space),
+                         InputBinding::FromGamepadButton(GamepadButton::A)});
   m_Actions.SetBindings(ActQuit, {InputBinding::FromKey(Key::Q)});
 }
+
+EngineGame::~EngineGame() = default;
+
+void EngineGame::ShowWinOverlayForTesting() { m_Session.ShowWinForTesting(); }
 
 void EngineGame::Initialize() {
   m_Device = std::make_unique<Render::RenderDevice>(GetWindow());
@@ -94,18 +149,57 @@ void EngineGame::Initialize() {
   // 1x view of a 680-unit-tall scene and waste two thirds of the window.
   m_Camera.SetIntegerScaling(false);
 
-  // Load the persisted high score (best effort; never fatal).
-  {
-    Gameplay::SaveData data;
-    const Gameplay::SaveReadResult result = Gameplay::SaveFile::Read(HighScorePath(), data);
-    if (result.Ok()) {
-      const std::int64_t stored = data.GetInt("highScore", 0);
-      m_HighScore = static_cast<int>(
-          std::clamp<std::int64_t>(stored, 0, std::numeric_limits<int>::max()));
-    }
-  }
+  InitializeAudio();
+}
 
-  ResetRun();
+void EngineGame::InitializeAudio() {
+  try {
+    auto state = std::make_unique<AudioState>();
+    state->assets = std::make_unique<Assets::AssetManager>(
+        nullptr, std::filesystem::path(SNAKE_ASSET_ROOT));
+    try {
+      state->audio = std::make_unique<Audio::AudioSystem>(false);
+    } catch (const std::exception &) {
+      // Headless hosts (CI, remote sessions) may have no audio device; the
+      // engine's null mixer keeps the same Play() path working silently.
+      state->audio = std::make_unique<Audio::AudioSystem>(true);
+    }
+    state->start = state->assets->Load<Assets::AudioAsset>("audio/start.wav");
+    state->eat = state->assets->Load<Assets::AudioAsset>("audio/eat.wav");
+    state->gameOver = state->assets->Load<Assets::AudioAsset>("audio/game_over.wav");
+    state->win = state->assets->Load<Assets::AudioAsset>("audio/win.wav");
+    m_Audio = std::move(state);
+  } catch (const std::exception &) {
+    m_Audio.reset();
+  }
+}
+
+void EngineGame::PlaySound(SoundId sound) {
+  if (!m_Audio || !m_Audio->assets || !m_Audio->audio) {
+    return;
+  }
+  Assets::AssetHandle<Assets::AudioAsset> handle;
+  switch (sound) {
+  case SoundId::Start:
+    handle = m_Audio->start;
+    break;
+  case SoundId::Eat:
+    handle = m_Audio->eat;
+    break;
+  case SoundId::GameOver:
+    handle = m_Audio->gameOver;
+    break;
+  case SoundId::Win:
+    handle = m_Audio->win;
+    break;
+  }
+  if (!handle.IsValid()) {
+    return;
+  }
+  const auto *asset = m_Audio->assets->Get(handle);
+  if (asset && !asset->IsPlaceholder()) {
+    m_Audio->audio->Play(*asset, Audio::Bus::SFX);
+  }
 }
 
 void EngineGame::ProcessInput(float) {
@@ -115,8 +209,15 @@ void EngineGame::ProcessInput(float) {
 void EngineGame::OnWindowEvent(const Engine::WindowEvent &event) {
   // Auto-pause when the window loses focus so the snake cannot die while
   // the player is alt-tabbed; resume with the normal pause key.
-  if (event.type == Engine::WindowEventType::FocusLost && m_Phase == GamePhase::Playing) {
-    m_Phase = GamePhase::Paused;
+  if (event.type == Engine::WindowEventType::FocusLost) {
+    m_Session.OnFocusLost();
+    if (m_Audio && m_Audio->audio) {
+      m_Audio->audio->SetFocused(false);
+    }
+  } else if (event.type == Engine::WindowEventType::FocusGained) {
+    if (m_Audio && m_Audio->audio) {
+      m_Audio->audio->SetFocused(true);
+    }
   }
 }
 
@@ -128,37 +229,43 @@ void EngineGame::FixedUpdate(float) {
     return;
   }
 
-  switch (m_Phase) {
+  switch (m_Session.Phase()) {
   case GamePhase::Title:
     if (input.WasPressed(ActConfirm)) {
-      ResetRun();
-      m_Phase = GamePhase::Playing;
+      m_Session.StartNewRun();
+      PlaySound(SoundId::Start);
     }
     break;
 
   case GamePhase::Playing:
     if (input.WasPressed(ActPause)) {
-      m_Phase = GamePhase::Paused;
+      m_Session.Pause();
       break;
     }
     HandleDirectionInput(input);
-    if (++m_TickCounter >= kTicksPerCellMove) {
-      m_TickCounter = 0;
-      StepSimulation();
+    {
+      const TickEvents events = m_Session.Tick();
+      if (events.won) {
+        PlaySound(SoundId::Win);
+      } else if (events.gameOver) {
+        PlaySound(SoundId::GameOver);
+      } else if (events.ate) {
+        PlaySound(SoundId::Eat);
+      }
     }
     break;
 
   case GamePhase::Paused:
     if (input.WasPressed(ActPause)) { // pause again resumes
-      m_Phase = GamePhase::Playing;
+      m_Session.Resume();
     }
     break;
 
   case GamePhase::GameOver:
   case GamePhase::Won:
     if (input.WasPressed(ActConfirm)) { // confirm restarts
-      ResetRun();
-      m_Phase = GamePhase::Playing;
+      m_Session.StartNewRun();
+      PlaySound(SoundId::Start);
     }
     break;
   }
@@ -178,11 +285,11 @@ void EngineGame::Render() {
 
   RenderBoard(m_Batch, m_Draw);
   RenderSnake(m_Batch, m_Draw);
-  if (m_Food.HasFood()) {
+  if (m_Session.FoodState().HasFood()) {
     RenderFood(m_Batch, m_Draw);
   }
   RenderHud(m_Batch, m_Text, m_Draw);
-  if (m_Phase != GamePhase::Playing) {
+  if (m_Session.Phase() != GamePhase::Playing) {
     RenderOverlay(m_Batch, m_Text, m_Draw);
   }
 
@@ -191,7 +298,14 @@ void EngineGame::Render() {
 
 void EngineGame::Shutdown() {
   // Persist the high score (best effort; also saved immediately on a new best).
-  SaveHighScore();
+  m_Session.SaveHighScore();
+
+  if (m_Audio) {
+    if (m_Audio->audio) {
+      m_Audio->audio->Shutdown();
+    }
+    m_Audio.reset();
+  }
 
   // GPU objects are destroyed while the window and GL context still exist.
   m_Text.Destroy();
@@ -200,76 +314,21 @@ void EngineGame::Shutdown() {
   m_Device.reset();
 }
 
-void EngineGame::SaveHighScore() const {
-  Gameplay::SaveData data;
-  data.SetInt("highScore", m_HighScore);
-  std::string error;
-  Gameplay::SaveFile::Write(HighScorePath(), data, error);
-}
-
 // ---------------------------------------------------------------------------
-// Simulation
+// Input
 // ---------------------------------------------------------------------------
-
-void EngineGame::ResetRun() {
-  m_Snake.Reset();
-  m_Score = 0;
-  m_TickCounter = 0;
-  m_Rng = Rng(m_Seed);
-  if (!m_Food.Respawn(m_Snake, m_Rng)) {
-    // Board full at start: impossible with the 3-segment start, but do not
-    // leave the game without food.
-    m_Phase = GamePhase::GameOver;
-  }
-}
-
-void EngineGame::StepSimulation() {
-  m_Snake.ApplyQueuedDirection();
-  m_Snake.Move();
-
-  if (HeadLeavesBoard() || m_Snake.CollidedWithSelf()) {
-    EndRun();
-    return;
-  }
-
-  EatFoodIfPresent();
-}
 
 void EngineGame::HandleDirectionInput(const ActionFrame &input) {
   // Check in a fixed order so simultaneous presses are deterministic.
   if (input.WasPressed(ActUp)) {
-    m_Snake.QueueDirection(Direction::Up);
+    m_Session.QueueDirection(Direction::Up);
   } else if (input.WasPressed(ActDown)) {
-    m_Snake.QueueDirection(Direction::Down);
+    m_Session.QueueDirection(Direction::Down);
   } else if (input.WasPressed(ActLeft)) {
-    m_Snake.QueueDirection(Direction::Left);
+    m_Session.QueueDirection(Direction::Left);
   } else if (input.WasPressed(ActRight)) {
-    m_Snake.QueueDirection(Direction::Right);
+    m_Session.QueueDirection(Direction::Right);
   }
-}
-
-bool EngineGame::HeadLeavesBoard() const {
-  return !m_Snake.Head().InsideBoard();
-}
-
-void EngineGame::EatFoodIfPresent() {
-  if (m_Food.HasFood() && m_Food.Position() == m_Snake.Head()) {
-    m_Snake.Grow();
-    ++m_Score;
-    if (m_Score > m_HighScore) {
-      m_HighScore = m_Score;
-      // Save immediately so an abrupt exit cannot lose a new record.
-      SaveHighScore();
-    }
-    if (!m_Food.Respawn(m_Snake, m_Rng)) {
-      // Snake fills the board: a win. End the run with the score on screen.
-      m_Phase = GamePhase::Won;
-    }
-  }
-}
-
-void EngineGame::EndRun() {
-  m_Phase = GamePhase::GameOver;
 }
 
 // ---------------------------------------------------------------------------
@@ -295,7 +354,7 @@ void EngineGame::RenderBoard(Render2D::SpriteBatch &batch, Render2D::DebugDraw &
 }
 
 void EngineGame::RenderSnake(Render2D::SpriteBatch &batch, Render2D::DebugDraw &draw) {
-  const auto &body = m_Snake.Body();
+  const auto &body = m_Session.SnakeState().Body();
   for (std::size_t i = 0; i < body.size(); ++i) {
     const bool head = (i == 0);
     draw.Rectangle(batch, CellRect(body[i], 2.0f), head ? kSnakeHead : kSnakeBody, 1.0f, true,
@@ -304,13 +363,14 @@ void EngineGame::RenderSnake(Render2D::SpriteBatch &batch, Render2D::DebugDraw &
 }
 
 void EngineGame::RenderFood(Render2D::SpriteBatch &batch, Render2D::DebugDraw &draw) {
-  draw.Rectangle(batch, CellRect(m_Food.Position(), 4.0f), kFoodColor, 1.0f, true, 2);
+  draw.Rectangle(batch, CellRect(m_Session.FoodState().Position(), 4.0f), kFoodColor, 1.0f, true,
+                 2);
 }
 
 void EngineGame::RenderHud(Render2D::SpriteBatch &batch, Render2D::TextRenderer &text,
                            Render2D::DebugDraw &draw) {
-  const std::string scoreText = "SCORE " + std::to_string(m_Score);
-  const std::string highText = "BEST " + std::to_string(m_HighScore);
+  const std::string scoreText = "SCORE " + std::to_string(m_Session.Score());
+  const std::string highText = "BEST " + std::to_string(m_Session.HighScore());
   constexpr float kHudScale = 2.0f;
   constexpr float kCharWidth = 8.0f * kHudScale;
   const float highX = kBoardWidth - 8.0f - static_cast<float>(highText.size()) * kCharWidth;
@@ -322,7 +382,7 @@ void EngineGame::RenderOverlay(Render2D::SpriteBatch &batch, Render2D::TextRende
                                Render2D::DebugDraw &draw) {
   std::string title;
   std::string hint;
-  switch (m_Phase) {
+  switch (m_Session.Phase()) {
   case GamePhase::Title:
     title = "SNAKE";
     hint = "PRESS ENTER OR SPACE TO START";
@@ -357,8 +417,8 @@ void EngineGame::RenderOverlay(Render2D::SpriteBatch &batch, Render2D::TextRende
   draw.Text(batch, text, hint, {(kBoardWidth - hintWidth) * 0.5f, kBoardHeight * 0.55f},
             kDimTextColor, hintScale, 5);
 
-  if (m_Phase == GamePhase::GameOver || m_Phase == GamePhase::Won) {
-    const std::string scoreLine = "SCORE " + std::to_string(m_Score);
+  if (m_Session.Phase() == GamePhase::GameOver || m_Session.Phase() == GamePhase::Won) {
+    const std::string scoreLine = "SCORE " + std::to_string(m_Session.Score());
     const float scoreWidth = static_cast<float>(scoreLine.size()) * 8.0f * hintScale;
     draw.Text(batch, text, scoreLine, {(kBoardWidth - scoreWidth) * 0.5f, kBoardHeight * 0.65f},
               kTextColor, hintScale, 5);
