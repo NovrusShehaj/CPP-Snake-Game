@@ -15,10 +15,6 @@
 #include <stdexcept>
 #include <string>
 
-#ifndef SNAKE_ASSET_ROOT
-#define SNAKE_ASSET_ROOT "assets"
-#endif
-
 namespace snake {
 
 namespace {
@@ -155,8 +151,9 @@ void EngineGame::Initialize() {
 void EngineGame::InitializeAudio() {
   try {
     auto state = std::make_unique<AudioState>();
-    state->assets = std::make_unique<Assets::AssetManager>(
-        nullptr, std::filesystem::path(SNAKE_ASSET_ROOT));
+    // Empty root lets AssetManager::ResolveRoot search ENGINE_ASSET_ROOT,
+    // ./assets, and <executable dir>/assets, so release archives are relocatable.
+    state->assets = std::make_unique<Assets::AssetManager>();
     try {
       state->audio = std::make_unique<Audio::AudioSystem>(false);
     } catch (const std::exception &) {

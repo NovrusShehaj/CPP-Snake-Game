@@ -21,6 +21,9 @@ jobs:
     timeout-minutes: 30
     env:
       LIBGL_ALWAYS_SOFTWARE: "1"
+      # Not available to Dependabot-triggered workflows; the engine-dependent
+      # steps below are skipped for Dependabot PRs (main push CI validates).
+      ENGINE_REPO_TOKEN: ${{ secrets.ENGINE_REPO_TOKEN }}
     steps:
       - name: Check out game
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,19 +44,22 @@ jobs:
       # NovrusShehaj/2D-3D-GameEngine. When the engine repo is public the
       # default GITHUB_TOKEN fallback below is enough.
       - name: Check out pinned GameEngine
+        if: env.ENGINE_REPO_TOKEN != '' || github.actor != 'dependabot[bot]'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NovrusShehaj/2D-3D-GameEngine
           ref: ${{ steps.engine-ref.outputs.commit }}
-          token: ${{ secrets.ENGINE_REPO_TOKEN || github.token }}
+          token: ${{ env.ENGINE_REPO_TOKEN || github.token }}
           path: engine
 
       - name: Install Linux dependencies
+        if: env.ENGINE_REPO_TOKEN != '' || github.actor != 'dependabot[bot]'
         run: |
           sudo apt-get update
           sudo apt-get install -y libglfw3-dev libgl1-mesa-dev libgl1-mesa-dri xvfb xauth
 
       - name: Build and stage GameEngine
+        if: env.ENGINE_REPO_TOKEN != '' || github.actor != 'dependabot[bot]'
         working-directory: engine
         run: |
           cmake --preset no-tests \
@@ -63,15 +69,19 @@ jobs:
           cmake --install build/no-tests --prefix "$GITHUB_WORKSPACE/.engine-stage"
 
       - name: Configure game
+        if: env.ENGINE_REPO_TOKEN != '' || github.actor != 'dependabot[bot]'
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSNAKE_BUILD_TESTS=ON
 
       - name: Build game
+        if: env.ENGINE_REPO_TOKEN != '' || github.actor != 'dependabot[bot]'
         run: cmake --build build --parallel 2
 
       - name: Run simulation, rules, and CLI tests
+        if: env.ENGINE_REPO_TOKEN != '' || github.actor != 'dependabot[bot]'
         run: ctest --test-dir build --output-on-failure --no-tests=error
 
       - name: Sanitizer build and tests (ASan+UBSan, headless)
+        if: env.ENGINE_REPO_TOKEN != '' || github.actor != 'dependabot[bot]'
         run: |
           cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
@@ -81,12 +91,21 @@ jobs:
             ctest --test-dir build-sanitize --output-on-failure --no-tests=error
 
       - name: Headless smoke render (Xvfb, software GL)
+        if: env.ENGINE_REPO_TOKEN != '' || github.actor != 'dependabot[bot]'
         run: timeout 60s xvfb-run -a ./build/snake --frames 60
+
+      - name: Dependabot notice (engine build skipped)
+        if: env.ENGINE_REPO_TOKEN == '' && github.actor == 'dependabot[bot]'
+        run: |
+          echo "GitHub does not provide Actions secrets to Dependabot PRs."
+          echo "Engine-dependent build, tests, and smoke are skipped here; post-merge main CI validates this dependency update."
 
   windows:
     name: windows (MSVC Release build, simulation and CLI tests)
     runs-on: windows-2022
     timeout-minutes: 30
+    env:
+      ENGINE_REPO_TOKEN: ${{ secrets.ENGINE_REPO_TOKEN }}
     steps:
       - name: Check out game
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -105,18 +124,21 @@ jobs:
           "commit=$commit" >> $env:GITHUB_OUTPUT
 
       - name: Check out pinned GameEngine
+        if: env.ENGINE_REPO_TOKEN != '' || github.actor != 'dependabot[bot]'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NovrusShehaj/2D-3D-GameEngine
           ref: ${{ steps.engine-ref.outputs.commit }}
-          token: ${{ secrets.ENGINE_REPO_TOKEN || github.token }}
+          token: ${{ env.ENGINE_REPO_TOKEN || github.token }}
           path: engine
 
       - name: Install glfw3 via vcpkg
+        if: env.ENGINE_REPO_TOKEN != '' || github.actor != 'dependabot[bot]'
         shell: pwsh
         run: vcpkg install glfw3:x64-windows
 
       - name: Build and stage GameEngine
+        if: env.ENGINE_REPO_TOKEN != '' || github.actor != 'dependabot[bot]'
         working-directory: engine
         shell: pwsh
         run: |
@@ -129,6 +151,7 @@ jobs:
           cmake --build build/stage --config Release --target install --parallel 2
 
       - name: Configure game
+        if: env.ENGINE_REPO_TOKEN != '' || github.actor != 'dependabot[bot]'
         shell: pwsh
         run: |
           cmake -S . -B build -A x64 `
@@ -136,7 +159,16 @@ jobs:
             -DSNAKE_BUILD_TESTS=ON
 
       - name: Build game
+        if: env.ENGINE_REPO_TOKEN != '' || github.actor != 'dependabot[bot]'
         run: cmake --build build --config Release --parallel 2
 
       - name: Run simulation-model and CLI tests
+        if: env.ENGINE_REPO_TOKEN != '' || github.actor != 'dependabot[bot]'
         run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+
+      - name: Dependabot notice (engine build skipped)
+        if: env.ENGINE_REPO_TOKEN == '' && github.actor == 'dependabot[bot]'
+        shell: pwsh
+        run: |
+          Write-Host 'GitHub does not provide Actions secrets to Dependabot PRs.'
+          Write-Host 'Engine-dependent build and tests are skipped here; post-merge main CI validates this dependency update.'

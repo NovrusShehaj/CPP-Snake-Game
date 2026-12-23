@@ -4,6 +4,28 @@ All notable changes to CPP-Snake-Game are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `.github/workflows/release.yml`: tag-triggered (`v*`) and manual-dispatch
+  release workflow building Linux and Windows artifacts, running the tests and
+  smoke render, generating `SHA256SUMS.txt`, and creating/updating the GitHub
+  release with `CPP-Snake-Game-<tag>-linux-x86_64.tar.gz` and
+  `CPP-Snake-Game-<tag>-windows-x64.zip`.
+- `.github/dependabot.yml` for weekly grouped `github-actions` updates, plus
+  `ci`, `dependencies`, `gameplay`, and `release` labels and template labels.
+- README fine-grained PAT rotation guide for `ENGINE_REPO_TOKEN`.
+
+### Changed
+
+- Sound assets are copied next to the executable as a post-build step and
+  resolved at runtime via the engine's `AssetManager::ResolveRoot()`
+  (`ENGINE_ASSET_ROOT`, `./assets`, `<exe dir>/assets`) instead of a
+  build-machine absolute path, so release archives are relocatable.
+- CI skips engine-dependent steps for Dependabot PRs (which receive no Actions
+  secrets) and prints a notice; post-merge `main` CI validates the update.
+
 ## [1.1.0] - 2026-12-23
 
 ### Added
@@ -65,5 +87,6 @@ follow [Semantic Versioning](https://semver.org/).
   the simulation model, `.gitignore`, MIT license, README and `docs/ENGINE.md`.
 - Original SFML 2 implementation preserved under `legacy/sfml/`.
 
+[Unreleased]: https://github.com/NovrusShehaj/CPP-Snake-Game/compare/v1.1.0...HEAD
 [1.1.0]: https://github.com/NovrusShehaj/CPP-Snake-Game/releases/tag/v1.1.0
 [1.0.0]: https://github.com/NovrusShehaj/CPP-Snake-Game/releases/tag/v1.0.0

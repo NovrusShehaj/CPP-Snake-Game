@@ -198,6 +198,62 @@ The engine repo is currently private, so CI needs a repository secret named
 `NovrusShehaj/2D-3D-GameEngine`). If the engine repo becomes public, the
 workflow falls back to the default `GITHUB_TOKEN` automatically.
 
+**Dependabot:** GitHub does not expose Actions secrets to Dependabot-triggered
+workflows, so the CI jobs skip the engine-dependent steps for Dependabot PRs
+and print a notice; the post-merge `main` push CI validates the dependency
+update with the real token. Dependabot checks `github-actions` weekly
+([`.github/dependabot.yml`](.github/dependabot.yml)) with `ci` + `dependencies`
+labels.
+
+### Rotating or replacing `ENGINE_REPO_TOKEN`
+
+To swap the current broad-scope token for a least-privilege **fine-grained
+PAT**:
+
+1. GitHub → **Settings → Developer settings → Personal access tokens →
+   Fine-grained tokens → Generate new token**.
+2. **Resource owner:** `NovrusShehaj`.
+3. **Repository access:** Only select repositories →
+   `NovrusShehaj/2D-3D-GameEngine`.
+4. **Permissions:** Repository permissions → **Contents: Read-only**
+   (Metadata: Read-only is implied). Leave everything else at "No access".
+5. Choose a short expiration (for example 90 days) and generate the token.
+6. Store it as the repository secret (never commit it):
+
+   ```powershell
+   gh secret set ENGINE_REPO_TOKEN --repo NovrusShehaj/CPP-Snake-Game
+   # paste the token when prompted
+   ```
+
+   Or use **Settings → Secrets and variables → Actions → ENGINE_REPO_TOKEN →
+   Update** in the GitHub UI.
+7. Verify by opening a PR or re-running the CI workflow — the
+   "Check out pinned GameEngine" step should pass. Rotate before the expiry
+   date.
+
+## Releases
+
+Pushing a version tag (`v*`) triggers
+[`.github/workflows/release.yml`](.github/workflows/release.yml): it builds and
+tests the tagged commit against the pinned engine on Linux and Windows, then
+attaches checksummed archives to the GitHub release:
+
+- `CPP-Snake-Game-<tag>-linux-x86_64.tar.gz` — `snake` + `assets/` + docs
+  (needs `libglfw3` and OpenGL drivers on the target Linux system)
+- `CPP-Snake-Game-<tag>-windows-x64.zip` — `snake.exe`, `glfw3.dll`,
+  `assets/`, docs
+- `SHA256SUMS.txt`
+
+```sh
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+The workflow can also be run manually from **Actions → Release → Run workflow**
+with an existing tag to rebuild/re-upload assets. Keep the `assets/` folder
+next to the executable; the engine's `AssetManager::ResolveRoot` searches
+`ENGINE_ASSET_ROOT`, `./assets`, and `<executable dir>/assets`.
+
 See [CHANGELOG.md](CHANGELOG.md) for release history and
 [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) /
 [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/) when contributing.
@@ -221,7 +277,7 @@ make
 include/snake/              headers (Grid, Snake, Food, Rng, GameSession, Cli, EngineGame)
 src/                        sources (main, Cli, GameSession, EngineGame, SnakeSim)
 tests/snake_tests.cpp       headless unit tests (model, rules, CLI)
-assets/audio/               sound effects copied next to the build by CMake
+assets/audio/               sound effects copied next to the executable by CMake
 scripts/build.ps1           Windows one-shot build (stage engine + build game)
 scripts/build_engine.ps1    stage the pinned engine into .engine-stage/
 scripts/engine-commit.txt   pinned GameEngine commit + pin notes
@@ -230,6 +286,8 @@ docs/ENGINE.md              architecture: how the game consumes the engine
 docs/screenshots/           README screenshots (960x720)
 legacy/sfml/                original SFML 2 implementation (reference only)
 .github/workflows/ci.yml    CI: Linux (tests, sanitizers, smoke) + Windows MSVC
+.github/workflows/release.yml  Tag-triggered Linux/Windows release artifacts
+.github/dependabot.yml      Weekly github-actions updates
 .github/                    PR and issue templates
 CHANGELOG.md                release history
 ```

@@ -2,7 +2,7 @@
 name: Feature request
 about: Suggest a gameplay, tooling, or documentation improvement
 title: "feat: "
-labels: ""
+labels: "enhancement"
 assignees: ""
 ---
 
