@@ -29,8 +29,9 @@ public:
   // Consume one queued turn (called once per simulation tick).
   void ApplyQueuedDirection();
 
-  // Advance the head one cell in the current direction.
-  void Move();
+  // Advance the head one cell in the current direction. With |wrap| the head
+  // wraps across board edges to the opposite side instead of leaving the board.
+  void Move(bool wrap = false);
 
   // Append a segment at the current tail cell (called after eating).
   void Grow();

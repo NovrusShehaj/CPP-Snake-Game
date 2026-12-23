@@ -11,7 +11,7 @@ cmake_minimum_required(VERSION 3.21)
 # Engine dependencies (Threads, OpenGL, glfw3) are resolved by the exported
 # GameEngine package through its own config, so this file only needs the
 # engine package itself.
-project(CPPSnakeGame VERSION 1.0.0 LANGUAGES CXX)
+project(CPPSnakeGame VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,7 +24,7 @@ list(APPEND CMAKE_PREFIX_PATH "${CMAKE_CURRENT_SOURCE_DIR}/.engine-stage")
 
 find_package(GameEngine 0.1 REQUIRED)
 
-option(SNAKE_BUILD_TESTS "Build the headless simulation unit tests" ON)
+option(SNAKE_BUILD_TESTS "Build the headless unit tests" ON)
 
 function(snake_enable_warnings target)
   if(MSVC)
@@ -34,23 +34,30 @@ function(snake_enable_warnings target)
   endif()
 endfunction()
 
+# Sound effects are copied next to the build tree and located via
+# SNAKE_ASSET_ROOT so the game can run from any working directory.
+file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/assets" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
+file(TO_CMAKE_PATH "${CMAKE_CURRENT_BINARY_DIR}/assets" SNAKE_ASSET_ROOT)
+
 add_executable(snake
   src/main.cpp
   src/Cli.cpp
+  src/GameSession.cpp
   src/EngineGame.cpp
   src/SnakeSim.cpp
 )
 
 target_include_directories(snake PRIVATE include)
+target_compile_definitions(snake PRIVATE SNAKE_ASSET_ROOT="${SNAKE_ASSET_ROOT}")
 target_link_libraries(snake PRIVATE GameEngine::Engine)
 snake_enable_warnings(snake)
 
 if(SNAKE_BUILD_TESTS)
-  # The simulation model is engine-free by design, so its tests link nothing
-  # but the model and run headlessly in CI.
-  add_executable(snake-tests tests/snake_tests.cpp src/SnakeSim.cpp src/Cli.cpp)
+  # The rules model, CLI parser, and simulation are engine-free by design, so
+  # the tests link nothing engine-related and run headlessly in CI.
+  add_executable(snake-tests tests/snake_tests.cpp src/SnakeSim.cpp src/GameSession.cpp src/Cli.cpp)
   target_include_directories(snake-tests PRIVATE include)
   snake_enable_warnings(snake-tests)
   enable_testing()
-  add_test(NAME simulation-model COMMAND snake-tests)
+  add_test(NAME snake-tests COMMAND snake-tests)
 endif()

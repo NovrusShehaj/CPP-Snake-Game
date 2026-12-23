@@ -11,6 +11,8 @@ namespace snake {
 struct Options {
   std::uint64_t seed = 0x5DEECE66Dull;
   int frameLimit = 0; // 0 = run until the player quits
+  bool wrapWalls = false;
+  bool testWin = false;
 };
 
 enum class ParseStatus { Ok, Help, Error };
