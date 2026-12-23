@@ -1,0 +1,29 @@
+# Build artifacts and local staging
+build/
+build-*/
+.engine-stage/
+out/
+cmake-build-*/
+
+# Legacy SFML build outputs (legacy/sfml/obj, legacy/sfml/bin; matched at any depth)
+obj/
+bin/
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+*.o
+*.obj
+*.exe
+*.lib
+*.dll
+.vs/
+.vscode/
+.idea/
+*.user
+
+# Perch workspace files stay local
+.perch/
+
+# Throwaway scratch scripts (conflict-resolution helpers, one-off probes)
+_tmp_*
