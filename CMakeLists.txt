@@ -36,6 +36,7 @@ endfunction()
 
 add_executable(snake
   src/main.cpp
+  src/Cli.cpp
   src/EngineGame.cpp
   src/SnakeSim.cpp
 )
@@ -47,7 +48,7 @@ snake_enable_warnings(snake)
 if(SNAKE_BUILD_TESTS)
   # The simulation model is engine-free by design, so its tests link nothing
   # but the model and run headlessly in CI.
-  add_executable(snake-tests tests/snake_tests.cpp src/SnakeSim.cpp)
+  add_executable(snake-tests tests/snake_tests.cpp src/SnakeSim.cpp src/Cli.cpp)
   target_include_directories(snake-tests PRIVATE include)
   snake_enable_warnings(snake-tests)
   enable_testing()

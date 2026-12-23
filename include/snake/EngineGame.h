@@ -5,8 +5,8 @@
 #define SNAKE_GAME_H
 
 #include "Engine/Core/Application.hpp"
-#include "Engine/Gameplay/GameStateStack.hpp"
 #include "Engine/Input/ActionMap.hpp"
+#include "Engine/Platform/Window.hpp"
 #include "Engine/Render/RenderDevice.hpp"
 #include "Engine/Render2D/Camera2D.hpp"
 #include "Engine/Render2D/DebugDraw.hpp"
@@ -18,7 +18,8 @@
 #include "snake/Rng.h"
 #include "snake/Snake.h"
 
-#include <string>
+#include <cstdint>
+#include <memory>
 
 namespace snake {
 
@@ -27,12 +28,7 @@ namespace snake {
 // 10 cells per second, matching the SFML version's 10 FPS feel.
 constexpr int kTicksPerCellMove = 6;
 
-enum class GamePhase { Title, Playing, Paused, GameOver };
-
-struct HudInfo {
-  int score = 0;
-  int highScore = 0;
-};
+enum class GamePhase { Title, Playing, Paused, GameOver, Won };
 
 // Engine game. Pure simulation state (snake, food, rng, score, phase) lives
 // here and is updated only from FixedUpdate, so the whole game is
@@ -42,7 +38,7 @@ public:
   explicit EngineGame(std::uint64_t seed);
 
   // 0 means "run until the player quits"; N > 0 renders N frames and closes,
-  // which is how smoke tests and CI drive the game headlessly.
+  // which is how smoke tests and CI drive the game with a bounded frame count.
   void SetFrameLimitForTesting(int frames) {
     m_FrameLimit = frames;
     m_FrameLimitActive = frames > 0;
@@ -55,6 +51,7 @@ public:
   void Update(float) override;
   void Render() override;
   void Shutdown() override;
+  void OnWindowEvent(const Engine::WindowEvent &event) override;
 
 private:
   // --- simulation -------------------------------------------------------
@@ -64,6 +61,7 @@ private:
   bool HeadLeavesBoard() const;
   void EatFoodIfPresent();
   void EndRun();
+  void SaveHighScore() const;
 
   // --- rendering --------------------------------------------------------
   void RenderBoard(Engine::Render2D::SpriteBatch &batch,

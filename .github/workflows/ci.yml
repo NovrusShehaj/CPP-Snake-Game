@@ -23,7 +23,7 @@ jobs:
       LIBGL_ALWAYS_SOFTWARE: "1"
     steps:
       - name: Check out game
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Read pinned GameEngine commit
         id: engine-ref
@@ -41,7 +41,7 @@ jobs:
       # NovrusShehaj/2D-3D-GameEngine. When the engine repo is public the
       # default GITHUB_TOKEN fallback below is enough.
       - name: Check out pinned GameEngine
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NovrusShehaj/2D-3D-GameEngine
           ref: ${{ steps.engine-ref.outputs.commit }}
@@ -68,8 +68,66 @@ jobs:
       - name: Build game
         run: cmake --build build --parallel 2
 
-      - name: Run simulation-model tests
+      - name: Run simulation-model and CLI tests
         run: ctest --test-dir build --output-on-failure --no-tests=error
 
       - name: Headless smoke render (Xvfb, software GL)
         run: timeout 60s xvfb-run -a ./build/snake --frames 60
+
+  windows:
+    name: windows (MSVC Release build, simulation and CLI tests)
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Check out game
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read pinned GameEngine commit
+        id: engine-ref
+        shell: pwsh
+        run: |
+          $commit = Get-Content scripts/engine-commit.txt |
+            ForEach-Object { $_.Trim() } |
+            Where-Object { $_ -and -not $_.StartsWith('#') } |
+            Select-Object -First 1
+          if ($commit -notmatch '^[0-9a-f]{40}$') {
+            throw 'scripts/engine-commit.txt does not contain a 40-character commit hash'
+          }
+          "commit=$commit" >> $env:GITHUB_OUTPUT
+
+      - name: Check out pinned GameEngine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NovrusShehaj/2D-3D-GameEngine
+          ref: ${{ steps.engine-ref.outputs.commit }}
+          token: ${{ secrets.ENGINE_REPO_TOKEN || github.token }}
+          path: engine
+
+      - name: Install glfw3 via vcpkg
+        shell: pwsh
+        run: vcpkg install glfw3:x64-windows
+
+      - name: Build and stage GameEngine
+        working-directory: engine
+        shell: pwsh
+        run: |
+          cmake -S . -B build/stage -A x64 `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DENGINE_BUILD_TESTS=OFF `
+            -DENGINE_BUILD_SANDBOX=OFF `
+            -DENGINE_ENABLE_INSTALL=ON `
+            -DCMAKE_INSTALL_PREFIX="$env:GITHUB_WORKSPACE/.engine-stage"
+          cmake --build build/stage --config Release --target install --parallel 2
+
+      - name: Configure game
+        shell: pwsh
+        run: |
+          cmake -S . -B build -A x64 `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DSNAKE_BUILD_TESTS=ON
+
+      - name: Build game
+        run: cmake --build build --config Release --parallel 2
+
+      - name: Run simulation-model and CLI tests
+        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
