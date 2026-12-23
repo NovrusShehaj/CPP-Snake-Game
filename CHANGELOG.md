@@ -4,7 +4,7 @@ All notable changes to CPP-Snake-Game are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.1.1] - 2026-12-23
 
 ### Added
 
@@ -87,6 +87,6 @@ follow [Semantic Versioning](https://semver.org/).
   the simulation model, `.gitignore`, MIT license, README and `docs/ENGINE.md`.
 - Original SFML 2 implementation preserved under `legacy/sfml/`.
 
-[Unreleased]: https://github.com/NovrusShehaj/CPP-Snake-Game/compare/v1.1.0...HEAD
+[1.1.1]: https://github.com/NovrusShehaj/CPP-Snake-Game/releases/tag/v1.1.1
 [1.1.0]: https://github.com/NovrusShehaj/CPP-Snake-Game/releases/tag/v1.1.0
 [1.0.0]: https://github.com/NovrusShehaj/CPP-Snake-Game/releases/tag/v1.0.0

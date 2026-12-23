@@ -11,7 +11,7 @@ cmake_minimum_required(VERSION 3.21)
 # Engine dependencies (Threads, OpenGL, glfw3) are resolved by the exported
 # GameEngine package through its own config, so this file only needs the
 # engine package itself.
-project(CPPSnakeGame VERSION 1.1.0 LANGUAGES CXX)
+project(CPPSnakeGame VERSION 1.1.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
