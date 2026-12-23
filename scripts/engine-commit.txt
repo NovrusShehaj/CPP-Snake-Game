@@ -1,0 +1,4 @@
+# Pinned GameEngine commit this game builds and is tested against.
+# NovrusShehaj/2D-3D-GameEngine is a separate repo; bump this hash (and
+# re-verify the build/tests) when intentionally upgrading the dependency.
+b24b70c471f0958fa6e253d96e3b1cac2e914e17

@@ -5,7 +5,7 @@ build-*/
 out/
 cmake-build-*/
 
-# Old SFML build outputs (kept out of the repo; the SFML version is legacy)
+# Legacy SFML build outputs (legacy/sfml/obj, legacy/sfml/bin; matched at any depth)
 obj/
 bin/
 

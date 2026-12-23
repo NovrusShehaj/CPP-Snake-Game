@@ -16,20 +16,24 @@ find_package(GameEngine 0.1 REQUIRED)
 target_link_libraries(snake PRIVATE GameEngine::Engine)
 ```
 
-Three ways to resolve the dependency, in order of preference:
+Two ways to resolve the dependency, in order of preference:
 
-1. **Staged install (default).** `scripts/build_engine.ps1` configures the
-   sibling `../2D-3D-GameEngine` checkout with the engine's own CMake (Ninja +
-   vcpkg toolchain), builds it, and installs headers, `Engine.lib`, and the
-   `GameEngine` CMake package into `.engine-stage/` inside this repo. The
-   game's `find_package` picks it up from there. `.engine-stage/` is
-   git-ignored; it is a local build artifact, not source.
+1. **Staged install (default).** `scripts/build_engine.ps1` verifies the
+   sibling `../2D-3D-GameEngine` checkout is at the commit pinned in
+   `scripts/engine-commit.txt`, configures it with the engine's own CMake
+   (Ninja + vcpkg toolchain), builds it, and installs headers, the engine
+   library, and the `GameEngine` CMake package into `.engine-stage/` inside
+   this repo. The game's `find_package` picks it up from there.
+   `.engine-stage/` is git-ignored; it is a local build artifact, not source.
+   On Windows, `scripts/build.ps1` wraps this and then builds the game in the
+   same MSVC environment. On Linux, CI (`.github/workflows/ci.yml`) checks out
+   the pinned engine commit and performs the same configure/install steps; the
+   README lists the manual commands.
 2. **Any engine install.** Pass `-DCMAKE_PREFIX_PATH=<install>` or
    `-DGameEngine_DIR=<install>/lib/cmake/GameEngine` at configure time.
-3. **Sibling checkout, no install.** If you prefer `add_subdirectory()` on
-   `../2D-3D-GameEngine`, that also works (the engine exports an `Engine`
-   target); the staged-install path is preferred because it exercises the
-   same `find_package` route downstream users will take.
+
+The engine pin lives in `scripts/engine-commit.txt`. Bumping the engine is an
+explicit change to that file followed by re-running the game build and tests.
 
 The engine's exported package pulls in its own public dependencies
 (`Threads`, `OpenGL`, `glfw3 3.3`) through `GameEngineConfig.cmake`, so this
@@ -50,6 +54,12 @@ src/SnakeSim.cpp           snake model implementation (pure simulation)
 src/EngineGame.cpp         engine integration: Initialize/ProcessInput/FixedUpdate/Render
 src/main.cpp               entry point (--frames, --seed)
 tests/snake_tests.cpp      headless unit tests for the pure simulation model
+scripts/build.ps1          Windows: stage engine, then configure/build the game
+scripts/build_engine.ps1   Windows: verify engine pin, build + install engine
+scripts/engine-commit.txt  pinned GameEngine commit
+docs/ENGINE.md             this architecture guide
+legacy/sfml/               original SFML 2 version, kept for reference only
+.github/workflows/ci.yml   Linux CI: pinned engine + game build + ctest + smoke
 ```
 
 Design rules this port follows:
@@ -76,11 +86,27 @@ Design rules this port follows:
   `%APPDATA%\CPPSnakeGame\snake-highscore` (XDG paths on Linux). A corrupt or
   missing file is ignored, never fatal.
 
+## Testing and CI
+
+The simulation model is engine-free by design, so `tests/snake_tests.cpp`
+links only `SnakeSim.cpp` and runs headlessly via `ctest` (`snake-tests`
+executable; configure with `-DSNAKE_BUILD_TESTS=OFF` to skip). It covers RNG
+determinism and range, reset/move/grow, reversal rejection, turn queueing and
+cap, self-collision, occupancy, food placement (never on the snake over 500
+seeded respawns, a 203-segment snake, and full-board failure), and board bounds.
+
+`.github/workflows/ci.yml` runs on Ubuntu 24.04 for pushes to `main` and pull
+requests. It resolves the engine commit from `scripts/engine-commit.txt`,
+checks out that exact commit of `NovrusShehaj/2D-3D-GameEngine` (private today,
+so it uses the `ENGINE_REPO_TOKEN` Actions secret), builds and installs it into
+`.engine-stage/`, builds the game, runs `ctest --output-on-failure`, and
+smoke-runs `snake --frames 60` under Xvfb with software GL.
+
 ## What the engine gives this project for free
 
 - Window creation, GL 3.3 context, event loop, vsync, frame pacing.
 - Batched 2D rendering (`SpriteBatch`, `DebugDraw`, `TextRenderer`, `Camera2D`
-  with integer scaling and letterboxing).
+  with fractional or integer scaling and letterboxing).
 - Rebindable input actions with press/release edges per fixed tick.
 - `GameStateStack` (this port uses a simpler phase enum instead; the stack is
   the upgrade path when menus grow).
@@ -88,20 +114,3 @@ Design rules this port follows:
   helper (`DefaultSaveDirectory`).
 - Determinism conventions (fixed-step accumulator, `-ffp-contract=off` on
   GCC/Clang) that make recorded input replays reproducible.
-
-## Verified state (2026-12-22)
-
-- Engine builds clean on Windows/MSVC 19.44 (Release, Ninja, vcpkg glfw3):
-  49/49 objects, `Engine.lib` links. This is the first verified Windows
-  build of the engine; its README previously listed Windows as unverified.
-- The game builds against the staged engine package and runs:
-  `build\snake.exe --frames 60` exits 0.
-- Headless simulation tests (`tests/snake_tests.cpp`, `ctest` target
-  `simulation-model`) build clean under MSVC /W4. Running them on this
-  machine is blocked by its Device Guard / WDAC enterprise signing policy
-  (CodeIntegrity event 3077: unsigned exes outside an allowlist cannot
-  start; the engine repo hit the same wall with `Physics2DTests.exe`). They
-  run anywhere unsigned exes are allowed, e.g. Linux CI or a developer
-  machine without WDAC enforcement.
-- Interactive window behavior (rendering, input feel) has not been manually
-  play-tested yet; run `.\build\snake.exe` to try it.

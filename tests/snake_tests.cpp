@@ -1,16 +1,14 @@
 // Headless unit tests for the pure simulation model (no engine, no window,
 // no GL). These are the tests the SFML version never had: the game logic is
 // deterministic and engine-free precisely so it can be tested this way.
-// Build with CMake (option SNAKE_BUILD_TESTS) and run; exits non-zero on
-// the first failure with the test name.
+// Build with CMake (option SNAKE_BUILD_TESTS) and run; prints every failing
+// check and exits non-zero if any check fails.
 
 #include "snake/Food.h"
 #include "snake/Rng.h"
 #include "snake/Snake.h"
 
 #include <cstdio>
-#include <cstdlib>
-#include <set>
 #include <string>
 
 using namespace snake;
@@ -32,11 +30,12 @@ void Check(bool condition, const std::string &name) {
 
 void TestRngInRange() {
   Rng rng(12345);
+  const int failuresBefore = gFailures;
   for (int i = 0; i < 10000; ++i) {
     const std::uint32_t value = rng.Next(40);
     Check(value < 40, "Rng.Next in [0, bound)");
-    if (gFailures != 0) {
-      return; // one failure is enough to stop the loop
+    if (gFailures != failuresBefore) {
+      return; // one failure is enough to stop this loop
     }
   }
 }
@@ -104,11 +103,11 @@ void TestSnakeQueueAppliesInOrder() {
   snake.Reset(); // Right
   Check(snake.QueueDirection(Direction::Up), "Queue: first turn accepted");
   Check(snake.QueueDirection(Direction::Left), "Queue: second turn accepted");
-  Check(!snake.QueueDirection(Direction::Right), "Queue: third reversal against buffer rejected");
-  Check(!snake.QueueDirection(Direction::Down), "Queue: queue cap (3) enforced");
+  Check(snake.QueueDirection(Direction::Down), "Queue: third turn accepted");
+  Check(!snake.QueueDirection(Direction::Right), "Queue: queue cap (3) enforced");
 
-  snake.ApplyQueuedDirection();
-  Check(snake.QueueDirection(Direction::Down), "Queue: room frees after applying");
+  snake.ApplyQueuedDirection(); // consumes Up; Left and Down remain queued
+  Check(snake.QueueDirection(Direction::Right), "Queue: room frees after applying");
 
   snake.Move(); // Up
   Check(snake.Head() == Cell{kBoardCellsX / 2, kBoardCellsY / 2 - 1},
@@ -120,7 +119,13 @@ void TestSnakeCollisionWithSelf() {
   snake.Reset();
   Check(!snake.CollidedWithSelf(), "CollidedWithSelf: fresh snake is clear");
 
-  // Build a loop: right, up, left, down lands back on the second segment.
+  // A 3-segment snake cannot hit itself in a 1-cell square loop because the
+  // tail always vacates the target cell first. Length 5 keeps a body segment
+  // on the cell the head loops back into.
+  snake.Grow();
+  snake.Grow();
+
+  // Build a loop: right, up, left, down lands back on a still-occupied cell.
   snake.QueueDirection(Direction::Up);
   snake.ApplyQueuedDirection();
   snake.Move();
@@ -156,25 +161,43 @@ void TestFoodNeverOnSnake() {
   Snake snake;
   snake.Reset();
   Rng rng(20261222);
+  const int failuresBefore = gFailures;
   for (int i = 0; i < 500; ++i) {
     Check(FoodNotOnBody(snake, rng), "Food.Respawn: never on the snake body");
-    if (gFailures != 0) {
+    if (gFailures != failuresBefore) {
       return;
     }
   }
 }
 
 void TestFoodAvoidsGrowingSnake() {
-  // A long snake covering most of a row must still find free cells.
+  // Move between grows so the snake has 203 distinct occupied cells rather
+  // than repeated copies of the tail cell; Respawn must still find a free cell.
   Snake snake;
   snake.Reset();
   for (int i = 0; i < 200; ++i) {
     snake.Grow();
+    snake.Move();
   }
+  Check(snake.Body().size() == static_cast<std::size_t>(Snake::kStartLength) + 200,
+        "Food.Respawn setup: snake grew to 203 segments");
   Rng rng(99);
   Food food;
   Check(food.Respawn(snake, rng), "Food.Respawn: succeeds with a 203-segment snake");
   Check(!snake.Occupies(food.Position()), "Food.Respawn: position is free");
+}
+
+void TestFoodFullBoardReturnsFalse() {
+  Snake snake;
+  snake.Reset();
+  while (snake.Body().size() <
+         static_cast<std::size_t>(kBoardCellsX * kBoardCellsY)) {
+    snake.Grow();
+  }
+  Rng rng(7);
+  Food food;
+  Check(!food.Respawn(snake, rng), "Food.Respawn: fails when the board is full");
+  Check(!food.HasFood(), "Food.Respawn: HasFood stays false on failure");
 }
 
 // --- Board integrity ----------------------------------------------------------
@@ -202,6 +225,7 @@ int main() {
   TestSnakeOccupies();
   TestFoodNeverOnSnake();
   TestFoodAvoidsGrowingSnake();
+  TestFoodFullBoardReturnsFalse();
   TestBoardConstants();
 
   if (gFailures == 0) {

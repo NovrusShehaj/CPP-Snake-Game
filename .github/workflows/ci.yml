@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: linux (Release build, simulation tests, smoke render)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - name: Check out game
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Read pinned GameEngine commit
+        id: engine-ref
+        shell: bash
+        run: |
+          commit="$(grep -v '^[[:space:]]*#' scripts/engine-commit.txt | grep -v '^[[:space:]]*$' | head -n1 | tr -d '[:space:]')"
+          if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "scripts/engine-commit.txt does not contain a 40-character commit hash" >&2
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      # The engine repo is private today: set the ENGINE_REPO_TOKEN Actions
+      # secret to a fine-grained token with read access to
+      # NovrusShehaj/2D-3D-GameEngine. When the engine repo is public the
+      # default GITHUB_TOKEN fallback below is enough.
+      - name: Check out pinned GameEngine
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: NovrusShehaj/2D-3D-GameEngine
+          ref: ${{ steps.engine-ref.outputs.commit }}
+          token: ${{ secrets.ENGINE_REPO_TOKEN || github.token }}
+          path: engine
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libglfw3-dev libgl1-mesa-dev libgl1-mesa-dri xvfb xauth
+
+      - name: Build and stage GameEngine
+        working-directory: engine
+        run: |
+          cmake --preset no-tests \
+            -DENGINE_ENABLE_INSTALL=ON \
+            -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/.engine-stage"
+          cmake --build --preset no-tests --parallel 2
+          cmake --install build/no-tests --prefix "$GITHUB_WORKSPACE/.engine-stage"
+
+      - name: Configure game
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSNAKE_BUILD_TESTS=ON
+
+      - name: Build game
+        run: cmake --build build --parallel 2
+
+      - name: Run simulation-model tests
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+
+      - name: Headless smoke render (Xvfb, software GL)
+        run: timeout 60s xvfb-run -a ./build/snake --frames 60
