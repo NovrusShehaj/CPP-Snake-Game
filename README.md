@@ -15,7 +15,7 @@ dependency (see [docs/ENGINE.md](docs/ENGINE.md) for the full architecture).
 | Food | `std::rand()`, unseeded, could spawn inside the snake | Seeded SplitMix64 RNG (`--seed=`), never spawns on the body |
 | Game over | `mWindow.close()`: the game just vanished | Title / playing / paused / game-over states with score and restart |
 | Score | None | Score + persisted high score (engine `SaveFile`, atomic writes) |
-| Build | POSIX-only Makefile (`mkdir -p`, `rm -rf`) | CMake (Linux CI job + Windows MSVC/Ninja script) |
+| Build | POSIX-only Makefile (`mkdir -p`, `rm -rf`) | CMake (Linux + Windows CI jobs, Windows one-shot PowerShell build) |
 
 The original SFML 2 sources and Makefile are preserved under
 [`legacy/sfml/`](legacy/sfml/) for reference only. The engine build lives in
@@ -96,34 +96,45 @@ Any existing engine install also works via
 
 ```sh
 ./build/snake                    # interactive (snake.exe on Windows)
+./build/snake --help             # show options
 ./build/snake --frames 60        # render 60 frames and exit (smoke test)
 ./build/snake --seed=42          # deterministic food sequence
-ctest --test-dir build --output-on-failure   # headless simulation-model tests
+ctest --test-dir build --output-on-failure   # headless simulation + CLI tests
 ```
 
 On a headless Linux box, run the smoke test under Xvfb:
 `xvfb-run -a ./build/snake --frames 60`.
 
-The simulation model (`Snake`, `Food`, `Rng`) is engine-free by design, so
-`tests/snake_tests.cpp` covers it with no window or GPU: RNG determinism and
-range, reset/move/grow, reversal rejection and turn queueing/cap, self-collision,
-occupancy, food never spawning on the snake over 500 seeded respawns, food
-placement with a 203-segment snake, full-board failure, and board bounds.
-Configure with `-DSNAKE_BUILD_TESTS=OFF` to skip building them.
+`--frames` requires a non-negative integer and `--seed` an unsigned 64-bit
+integer (`--seed=N`). Invalid options print usage and exit with code 1.
 
-Controls: WASD or arrows to steer, Enter/Space to start or restart,
-Escape/P to pause, Q to quit. The snake moves 10 cells per second regardless
-of display refresh rate.
+The simulation model (`Snake`, `Food`, `Rng`) and CLI parser (`Cli`) are
+engine-free by design, so `tests/snake_tests.cpp` covers them with no window or
+GPU: RNG determinism and range, reset/move/grow, reversal/duplicate rejection,
+turn queueing and cap, self-collision, occupancy, food never spawning on the
+snake over 500 seeded respawns, food placement with a 203-segment snake,
+full-board failure, board bounds, and CLI parsing (defaults, help, malformed
+values). Configure with `-DSNAKE_BUILD_TESTS=OFF` to skip building them.
+
+Controls: WASD or arrows to steer, Enter/Space to start, restart, or replay,
+Escape/P to pause, Q to quit. The game auto-pauses when the window loses focus;
+filling the board triggers `YOU WIN!`; a new best score is saved to the engine
+save file immediately. The snake moves 10 cells per second regardless of
+display refresh rate.
 
 ## Continuous integration
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on Ubuntu 24.04:
-it checks out the pinned engine commit, builds and installs it into
-`.engine-stage/`, builds the game, runs `ctest`, and smoke-runs
-`snake --frames 60` under Xvfb with software GL.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes to `main`
+and pull requests:
+
+- **Linux (Ubuntu 24.04):** checks out the pinned engine commit, builds and
+  installs it into `.engine-stage/`, builds the game, runs `ctest`, and
+  smoke-runs `snake --frames 60` under Xvfb with software GL.
+- **Windows (Server 2022, MSVC Release):** installs glfw3 via vcpkg, builds and
+  stages the pinned engine, builds the game, and runs `ctest`.
 
 The engine repo is currently private, so CI needs a repository secret named
-`ENGINE_REPO_TOKEN` (a fine-grained token with read access to
+`ENGINE_REPO_TOKEN` (a read-only token with access to
 `NovrusShehaj/2D-3D-GameEngine`). If the engine repo becomes public, the
 workflow falls back to the default `GITHUB_TOKEN` automatically.
 
@@ -143,15 +154,15 @@ make
 ## Project layout
 
 ```
-include/snake/              engine-port headers (Grid, Snake, Food, Rng, EngineGame)
-src/                        engine-port sources (main, EngineGame, SnakeSim)
-tests/snake_tests.cpp       headless unit tests for the pure simulation model
+include/snake/              engine-port headers (Grid, Snake, Food, Rng, Cli, EngineGame)
+src/                        engine-port sources (main, Cli, EngineGame, SnakeSim)
+tests/snake_tests.cpp       headless unit tests for simulation model and CLI
 scripts/build.ps1           Windows one-shot build (stage engine + build game)
 scripts/build_engine.ps1    stage the pinned engine into .engine-stage/
 scripts/engine-commit.txt   pinned GameEngine commit
 docs/ENGINE.md              architecture: how the game consumes the engine
 legacy/sfml/                original SFML 2 implementation (reference only)
-.github/workflows/ci.yml    Linux CI: pinned engine + game build + tests + smoke
+.github/workflows/ci.yml    CI: Linux build/tests/smoke + Windows MSVC build/tests
 ```
 
 ## License

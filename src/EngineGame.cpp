@@ -6,6 +6,10 @@
 #include "Engine/Render/RenderTypes.hpp"
 
 #include <algorithm>
+#include <cstdint>
+#include <filesystem>
+#include <limits>
+#include <stdexcept>
 #include <string>
 
 namespace snake {
@@ -36,6 +40,10 @@ constexpr Render::Color kDimTextColor{0.60f, 0.64f, 0.70f, 1.0f};
 
 constexpr const char *kSaveApplication = "CPPSnakeGame";
 constexpr const char *kSaveFileName = "snake-highscore";
+
+std::filesystem::path HighScorePath() {
+  return Gameplay::DefaultSaveDirectory(kSaveApplication) / kSaveFileName;
+}
 
 } // namespace
 
@@ -89,11 +97,11 @@ void EngineGame::Initialize() {
   // Load the persisted high score (best effort; never fatal).
   {
     Gameplay::SaveData data;
-    const std::filesystem::path path =
-        Gameplay::DefaultSaveDirectory(kSaveApplication) / kSaveFileName;
-    const Gameplay::SaveReadResult result = Gameplay::SaveFile::Read(path, data);
+    const Gameplay::SaveReadResult result = Gameplay::SaveFile::Read(HighScorePath(), data);
     if (result.Ok()) {
-      m_HighScore = static_cast<int>(data.GetInt("highScore", 0));
+      const std::int64_t stored = data.GetInt("highScore", 0);
+      m_HighScore = static_cast<int>(
+          std::clamp<std::int64_t>(stored, 0, std::numeric_limits<int>::max()));
     }
   }
 
@@ -102,6 +110,14 @@ void EngineGame::Initialize() {
 
 void EngineGame::ProcessInput(float) {
   m_InputLatch.Push(m_Actions.Update(GetInputSystem()));
+}
+
+void EngineGame::OnWindowEvent(const Engine::WindowEvent &event) {
+  // Auto-pause when the window loses focus so the snake cannot die while
+  // the player is alt-tabbed; resume with the normal pause key.
+  if (event.type == Engine::WindowEventType::FocusLost && m_Phase == GamePhase::Playing) {
+    m_Phase = GamePhase::Paused;
+  }
 }
 
 void EngineGame::FixedUpdate(float) {
@@ -139,6 +155,7 @@ void EngineGame::FixedUpdate(float) {
     break;
 
   case GamePhase::GameOver:
+  case GamePhase::Won:
     if (input.WasPressed(ActConfirm)) { // confirm restarts
       ResetRun();
       m_Phase = GamePhase::Playing;
@@ -173,21 +190,21 @@ void EngineGame::Render() {
 }
 
 void EngineGame::Shutdown() {
-  // Persist the high score (best effort).
-  {
-    Gameplay::SaveData data;
-    data.SetInt("highScore", m_HighScore);
-    const std::filesystem::path path =
-        Gameplay::DefaultSaveDirectory(kSaveApplication) / kSaveFileName;
-    std::string error;
-    Gameplay::SaveFile::Write(path, data, error);
-  }
+  // Persist the high score (best effort; also saved immediately on a new best).
+  SaveHighScore();
 
   // GPU objects are destroyed while the window and GL context still exist.
   m_Text.Destroy();
   m_Draw.Destroy();
   m_Batch.Destroy();
   m_Device.reset();
+}
+
+void EngineGame::SaveHighScore() const {
+  Gameplay::SaveData data;
+  data.SetInt("highScore", m_HighScore);
+  std::string error;
+  Gameplay::SaveFile::Write(HighScorePath(), data, error);
 }
 
 // ---------------------------------------------------------------------------
@@ -241,10 +258,12 @@ void EngineGame::EatFoodIfPresent() {
     ++m_Score;
     if (m_Score > m_HighScore) {
       m_HighScore = m_Score;
+      // Save immediately so an abrupt exit cannot lose a new record.
+      SaveHighScore();
     }
     if (!m_Food.Respawn(m_Snake, m_Rng)) {
       // Snake fills the board: a win. End the run with the score on screen.
-      EndRun();
+      m_Phase = GamePhase::Won;
     }
   }
 }
@@ -292,9 +311,11 @@ void EngineGame::RenderHud(Render2D::SpriteBatch &batch, Render2D::TextRenderer 
                            Render2D::DebugDraw &draw) {
   const std::string scoreText = "SCORE " + std::to_string(m_Score);
   const std::string highText = "BEST " + std::to_string(m_HighScore);
-  draw.Text(batch, text, scoreText, {8.0f, kBoardHeight + 12.0f}, kTextColor, 2.0f, 3);
-  draw.Text(batch, text, highText, {kBoardWidth - 160.0f, kBoardHeight + 12.0f}, kDimTextColor,
-            2.0f, 3);
+  constexpr float kHudScale = 2.0f;
+  constexpr float kCharWidth = 8.0f * kHudScale;
+  const float highX = kBoardWidth - 8.0f - static_cast<float>(highText.size()) * kCharWidth;
+  draw.Text(batch, text, scoreText, {8.0f, kBoardHeight + 12.0f}, kTextColor, kHudScale, 3);
+  draw.Text(batch, text, highText, {highX, kBoardHeight + 12.0f}, kDimTextColor, kHudScale, 3);
 }
 
 void EngineGame::RenderOverlay(Render2D::SpriteBatch &batch, Render2D::TextRenderer &text,
@@ -304,15 +325,19 @@ void EngineGame::RenderOverlay(Render2D::SpriteBatch &batch, Render2D::TextRende
   switch (m_Phase) {
   case GamePhase::Title:
     title = "SNAKE";
-    hint = "PRESS ENTER TO START";
+    hint = "PRESS ENTER OR SPACE TO START";
     break;
   case GamePhase::Paused:
     title = "PAUSED";
-    hint = "PRESS ESC TO RESUME";
+    hint = "PRESS ESC OR P TO RESUME";
     break;
   case GamePhase::GameOver:
     title = "GAME OVER";
-    hint = "PRESS ENTER TO RESTART";
+    hint = "PRESS ENTER OR SPACE TO RESTART";
+    break;
+  case GamePhase::Won:
+    title = "YOU WIN!";
+    hint = "PRESS ENTER OR SPACE TO PLAY AGAIN";
     break;
   case GamePhase::Playing:
     return;
@@ -332,7 +357,7 @@ void EngineGame::RenderOverlay(Render2D::SpriteBatch &batch, Render2D::TextRende
   draw.Text(batch, text, hint, {(kBoardWidth - hintWidth) * 0.5f, kBoardHeight * 0.55f},
             kDimTextColor, hintScale, 5);
 
-  if (m_Phase == GamePhase::GameOver) {
+  if (m_Phase == GamePhase::GameOver || m_Phase == GamePhase::Won) {
     const std::string scoreLine = "SCORE " + std::to_string(m_Score);
     const float scoreWidth = static_cast<float>(scoreLine.size()) * 8.0f * hintScale;
     draw.Text(batch, text, scoreLine, {(kBoardWidth - scoreWidth) * 0.5f, kBoardHeight * 0.65f},

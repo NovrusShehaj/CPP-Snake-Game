@@ -49,17 +49,19 @@ include/snake/Grid.h       board constants (40x30 cells of 20 units) + Cell type
 include/snake/Snake.h      grid-based snake model: body deque, queued turns
 include/snake/Food.h       food placement on free cells (seeded RNG)
 include/snake/Rng.h        SplitMix64 + Lemire bounded sampling (deterministic)
+include/snake/Cli.h        command-line options + strict parser (engine-free)
 include/snake/EngineGame.h Engine::Application subclass: renderer, actions, phases
 src/SnakeSim.cpp           snake model implementation (pure simulation)
+src/Cli.cpp                command-line parser implementation
 src/EngineGame.cpp         engine integration: Initialize/ProcessInput/FixedUpdate/Render
-src/main.cpp               entry point (--frames, --seed)
-tests/snake_tests.cpp      headless unit tests for the pure simulation model
+src/main.cpp               entry point (--frames, --seed, --help)
+tests/snake_tests.cpp      headless unit tests for the simulation model and CLI
 scripts/build.ps1          Windows: stage engine, then configure/build the game
 scripts/build_engine.ps1   Windows: verify engine pin, build + install engine
 scripts/engine-commit.txt  pinned GameEngine commit
 docs/ENGINE.md             this architecture guide
 legacy/sfml/               original SFML 2 version, kept for reference only
-.github/workflows/ci.yml   Linux CI: pinned engine + game build + ctest + smoke
+.github/workflows/ci.yml   CI: Linux build/tests/smoke + Windows MSVC build/tests
 ```
 
 Design rules this port follows:
@@ -78,29 +80,43 @@ Design rules this port follows:
   rejects 180-degree turns and duplicates against the last buffered turn, and
   buffers at most 3 turns. This removes the classic snake death-by-key-mash
   and the SFML version's last-`if`-wins flicker.
+- **Focus loss auto-pauses.** `OnWindowEvent` switches `Playing` to `Paused`
+  on `FocusLost`, so alt-tabbing freezes the snake; resume with Esc or P.
+  (The engine loop itself keeps running, which keeps test frame-limiting
+  deterministic.)
+- **Run end states.** Wall/self collision ends in `GameOver`; filling the board
+  ends in `Won`. Confirming from either restarts the run.
 - **GPU objects die before the window.** `Shutdown()` destroys the text
   renderer, debug draw, sprite batch, and render device in that order while
   the GL context is still live (the engine's documented contract).
 - **High scores use the engine's save system.** `Gameplay::SaveFile` writes
   an atomic, checksummed, versioned JSON save to
-  `%APPDATA%\CPPSnakeGame\snake-highscore` (XDG paths on Linux). A corrupt or
-  missing file is ignored, never fatal.
+  `%APPDATA%\CPPSnakeGame\snake-highscore` (XDG paths on Linux). A new best
+  score is saved immediately when reached and again on `Shutdown()`. A corrupt
+  or missing file is ignored, and loaded values are clamped to non-negative
+  `int`, never fatal.
 
 ## Testing and CI
 
-The simulation model is engine-free by design, so `tests/snake_tests.cpp`
-links only `SnakeSim.cpp` and runs headlessly via `ctest` (`snake-tests`
-executable; configure with `-DSNAKE_BUILD_TESTS=OFF` to skip). It covers RNG
-determinism and range, reset/move/grow, reversal rejection, turn queueing and
-cap, self-collision, occupancy, food placement (never on the snake over 500
-seeded respawns, a 203-segment snake, and full-board failure), and board bounds.
+The simulation model and CLI parser are engine-free by design, so
+`tests/snake_tests.cpp` links only `SnakeSim.cpp` and `Cli.cpp` and runs
+headlessly via `ctest` (`snake-tests` executable; configure with
+`-DSNAKE_BUILD_TESTS=OFF` to skip). It covers RNG determinism and range,
+reset/move/grow, reversal/duplicate rejection, turn queueing and cap,
+self-collision, occupancy, food placement (never on the snake over 500 seeded
+respawns, a 203-segment snake, and full-board failure), board bounds, and CLI
+parsing (defaults, options, help, malformed values).
 
-`.github/workflows/ci.yml` runs on Ubuntu 24.04 for pushes to `main` and pull
-requests. It resolves the engine commit from `scripts/engine-commit.txt`,
-checks out that exact commit of `NovrusShehaj/2D-3D-GameEngine` (private today,
-so it uses the `ENGINE_REPO_TOKEN` Actions secret), builds and installs it into
-`.engine-stage/`, builds the game, runs `ctest --output-on-failure`, and
-smoke-runs `snake --frames 60` under Xvfb with software GL.
+`.github/workflows/ci.yml` runs on pushes to `main` and pull requests:
+
+- **Linux (Ubuntu 24.04):** resolves the engine commit from
+  `scripts/engine-commit.txt`, checks out that exact commit of
+  `NovrusShehaj/2D-3D-GameEngine` (private today, so it uses the
+  `ENGINE_REPO_TOKEN` Actions secret), builds and installs it into
+  `.engine-stage/`, builds the game, runs `ctest --output-on-failure`, and
+  smoke-runs `snake --frames 60` under Xvfb with software GL.
+- **Windows (Server 2022, MSVC Release):** installs `glfw3` via vcpkg, builds
+  and stages the pinned engine, builds the game, and runs `ctest`.
 
 ## What the engine gives this project for free
 

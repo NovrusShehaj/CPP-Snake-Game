@@ -1,9 +1,9 @@
-// Headless unit tests for the pure simulation model (no engine, no window,
-// no GL). These are the tests the SFML version never had: the game logic is
-// deterministic and engine-free precisely so it can be tested this way.
-// Build with CMake (option SNAKE_BUILD_TESTS) and run; prints every failing
-// check and exits non-zero if any check fails.
+// Headless unit tests for the pure simulation model and CLI parser (no engine,
+// no window, no GL). The game logic is deterministic and engine-free precisely
+// so it can be tested this way. Build with CMake (option SNAKE_BUILD_TESTS) and
+// run; prints every failing check and exits non-zero if any check fails.
 
+#include "snake/Cli.h"
 #include "snake/Food.h"
 #include "snake/Rng.h"
 #include "snake/Snake.h"
@@ -93,8 +93,10 @@ void TestSnakeGrow() {
 void TestSnakeQueueRejectsReversal() {
   Snake snake;
   snake.Reset(); // moving Right
+  Check(!snake.QueueDirection(Direction::Right), "Queue: duplicate current direction rejected");
   Check(!snake.QueueDirection(Direction::Left), "Queue: 180-degree reversal rejected");
   Check(snake.QueueDirection(Direction::Up), "Queue: perpendicular turn accepted");
+  Check(!snake.QueueDirection(Direction::Up), "Queue: duplicate of buffered turn rejected");
   Check(!snake.QueueDirection(Direction::Down), "Queue: reversal of buffered turn rejected");
 }
 
@@ -200,6 +202,75 @@ void TestFoodFullBoardReturnsFalse() {
   Check(!food.HasFood(), "Food.Respawn: HasFood stays false on failure");
 }
 
+// --- CLI --------------------------------------------------------------------
+
+void TestCliDefaults() {
+  const char *argv[] = {"snake"};
+  Options options;
+  std::string error;
+  Check(ParseCommandLine(1, argv, options, error) == ParseStatus::Ok,
+        "Cli: no arguments is Ok");
+  Check(options.seed == 0x5DEECE66Dull, "Cli: default seed preserved");
+  Check(options.frameLimit == 0, "Cli: default frame limit is 0");
+  Check(error.empty(), "Cli: no error text on success");
+}
+
+void TestCliParsesOptions() {
+  const char *argv[] = {"snake", "--frames", "60", "--seed=42"};
+  Options options;
+  std::string error;
+  Check(ParseCommandLine(4, argv, options, error) == ParseStatus::Ok,
+        "Cli: parses --frames and --seed");
+  Check(options.frameLimit == 60, "Cli: --frames value parsed");
+  Check(options.seed == 42, "Cli: --seed value parsed");
+  Check(error.empty(), "Cli: no error text after valid options");
+}
+
+void TestCliHelp() {
+  Options options;
+  std::string error;
+  const char *argvLong[] = {"snake", "--help"};
+  Check(ParseCommandLine(2, argvLong, options, error) == ParseStatus::Help,
+        "Cli: --help returns Help");
+  const char *argvShort[] = {"snake", "-h"};
+  Check(ParseCommandLine(2, argvShort, options, error) == ParseStatus::Help,
+        "Cli: -h returns Help");
+}
+
+void TestCliRejectsBadInput() {
+  Options options;
+  std::string error;
+
+  const char *unknown[] = {"snake", "--bogus"};
+  Check(ParseCommandLine(2, unknown, options, error) == ParseStatus::Error,
+        "Cli: unknown argument rejected");
+  Check(!error.empty(), "Cli: unknown argument reports error text");
+
+  const char *missingFrames[] = {"snake", "--frames"};
+  Check(ParseCommandLine(2, missingFrames, options, error) == ParseStatus::Error,
+        "Cli: missing --frames value rejected");
+
+  const char *badFrames[] = {"snake", "--frames", "abc"};
+  Check(ParseCommandLine(3, badFrames, options, error) == ParseStatus::Error,
+        "Cli: non-numeric --frames rejected");
+
+  const char *negativeFrames[] = {"snake", "--frames", "-5"};
+  Check(ParseCommandLine(3, negativeFrames, options, error) == ParseStatus::Error,
+        "Cli: negative --frames rejected");
+
+  const char *badSeed[] = {"snake", "--seed=abc"};
+  Check(ParseCommandLine(2, badSeed, options, error) == ParseStatus::Error,
+        "Cli: non-numeric --seed rejected");
+
+  const char *emptySeed[] = {"snake", "--seed="};
+  Check(ParseCommandLine(2, emptySeed, options, error) == ParseStatus::Error,
+        "Cli: empty --seed rejected");
+
+  const char *overflowSeed[] = {"snake", "--seed=18446744073709551616"};
+  Check(ParseCommandLine(2, overflowSeed, options, error) == ParseStatus::Error,
+        "Cli: overflowing --seed rejected");
+}
+
 // --- Board integrity ----------------------------------------------------------
 
 void TestBoardConstants() {
@@ -226,6 +297,10 @@ int main() {
   TestFoodNeverOnSnake();
   TestFoodAvoidsGrowingSnake();
   TestFoodFullBoardReturnsFalse();
+  TestCliDefaults();
+  TestCliParsesOptions();
+  TestCliHelp();
+  TestCliRejectsBadInput();
   TestBoardConstants();
 
   if (gFailures == 0) {
