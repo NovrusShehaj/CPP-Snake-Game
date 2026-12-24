@@ -26,9 +26,11 @@ int main(int argc, char **argv) {
   try {
     snake::EngineGame game(options.seed, options.wrapWalls);
     game.SetFrameLimitForTesting(options.frameLimit);
+#if defined(SNAKE_TEST_HOOKS)
     if (options.testWin) {
       game.ShowWinOverlayForTesting();
     }
+#endif
     game.Run();
     return 0;
   } catch (const std::exception &exception) {

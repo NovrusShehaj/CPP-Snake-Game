@@ -155,13 +155,16 @@ pause/resume, focus auto-pause, restart, wrap mode, speed ramp, event flags).
 Configure with `-DSNAKE_BUILD_TESTS=OFF` to skip building them.
 
 Controls: WASD or arrows to steer, Enter/Space to start, restart, or replay,
-Escape/P to pause, Q to quit. Gamepads are also bound through the engine's
-action map: D-pad or left stick steers, A confirms, Start pauses.
+Escape/P to pause, Tab to toggle wrap mode (title/end screens), Q to quit.
+Gamepads are also bound through the engine's
+action map: D-pad or left stick steers, A confirms, Start pauses, X toggles wrap.
 
 Gameplay: the game auto-pauses when the window loses focus; the snake starts
 at 10 cells/s and speeds up every 5 points down to 20 cells/s; filling the
 board triggers `YOU WIN!`; a new best score is saved to the engine save file
-immediately; sound effects play for start, eating, game over, and win.
+immediately; sound effects play for start, eating, game over, and win; wrap
+mode (walls pass-through) can be toggled with Tab on the title and end
+screens, or set at launch with `--wrap`.
 
 ## Save data and resetting the high score
 

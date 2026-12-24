@@ -4,8 +4,10 @@
 #   powershell -ExecutionPolicy Bypass -File scripts/build_engine.ps1
 #
 # What it does:
-#   1. Checks the sibling 2D-3D-GameEngine checkout is at the commit pinned in
-#      scripts/engine-commit.txt.
+#   1. Checks the sibling 2D-3D-GameEngine checkout contains the commit
+#      pinned in scripts/engine-commit.txt (exact match, or an ancestor of
+#      it when -AllowNewerEngine is passed, so a checkout ahead of the pin
+#      still builds the pinned revision's API surface).
 #   2. Locates Visual Studio Build Tools (vswhere) and imports its MSVC
 #      environment into this PowerShell process.
 #   3. Configures the engine with Ninja + vcpkg (glfw3 comes from vcpkg), then
@@ -19,14 +21,17 @@
 #   vcpkg install glfw3:x64-windows
 #
 # Parameters:
-#   -EngineRepo <path>   Engine checkout (default: ../2D-3D-GameEngine)
-#   -VcpkgRoot <path>    vcpkg root (default: $env:VCPKG_ROOT or ~/vcpkg)
-#   -SkipPinCheck        Build whatever revision the engine checkout is on
+#   -EngineRepo <path>      Engine checkout (default: ../2D-3D-GameEngine)
+#   -VcpkgRoot <path>       vcpkg root (default: $env:VCPKG_ROOT or ~/vcpkg)
+#   -SkipPinCheck           Build whatever revision the engine checkout is on
+#   -AllowNewerEngine       Accept a checkout that is strictly ahead of the
+#                           pin (the pin must still be an ancestor of HEAD)
 
 param(
     [string]$EngineRepo = '',
     [string]$VcpkgRoot = '',
-    [switch]$SkipPinCheck
+    [switch]$SkipPinCheck,
+    [switch]$AllowNewerEngine
 )
 
 $ErrorActionPreference = 'Stop'
@@ -76,12 +81,25 @@ if ($SkipPinCheck) {
     }
     $EngineHead = $EngineHead.Trim()
     if ($EngineHead -ne $PinnedCommit) {
-        throw @"
+        # A checkout strictly ahead of the pin is acceptable only when the
+        # pinned commit is an ancestor of HEAD (-AllowNewerEngine): the extra
+        # commits are unverified for this game, so it stays opt-in.
+        $ancestorOk = $false
+        if ($AllowNewerEngine) {
+            & git -C $EngineRepo merge-base --is-ancestor $PinnedCommit $EngineHead 2>$null
+            $ancestorOk = ($LASTEXITCODE -eq 0)
+        }
+        if ($ancestorOk) {
+            Write-Warning "Engine checkout is at $EngineHead, ahead of the pin $PinnedCommit (-AllowNewerEngine); building the checkout as-is."
+        } else {
+            throw @"
 Engine checkout is at $EngineHead, but this repo pins $PinnedCommit (scripts/engine-commit.txt).
 Check out the pinned revision first:
   git -C "$EngineRepo" checkout $PinnedCommit
-(or pass -SkipPinCheck to build a different engine revision).
+(or pass -SkipPinCheck to build a different engine revision, or
+-AllowNewerEngine if the checkout is strictly ahead of the pin).
 "@
+        }
     }
 }
 

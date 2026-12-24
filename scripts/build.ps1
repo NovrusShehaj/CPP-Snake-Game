@@ -11,11 +11,14 @@
 #   -EngineRepo <path>   Engine checkout (default: ../2D-3D-GameEngine)
 #   -VcpkgRoot <path>    vcpkg root (default: $env:VCPKG_ROOT or ~/vcpkg)
 #   -SkipPinCheck        Build whatever revision the engine checkout is on
+#   -AllowNewerEngine    Accept a checkout strictly ahead of the pin (the pin
+#                        must be an ancestor of the checkout's HEAD)
 
 param(
     [string]$EngineRepo = '',
     [string]$VcpkgRoot = '',
-    [switch]$SkipPinCheck
+    [switch]$SkipPinCheck,
+    [switch]$AllowNewerEngine
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,7 +27,7 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 $engineScript = Join-Path $PSScriptRoot 'build_engine.ps1'
 
 # Stages the engine and imports the MSVC environment into this process.
-& $engineScript -EngineRepo $EngineRepo -VcpkgRoot $VcpkgRoot -SkipPinCheck:$SkipPinCheck
+& $engineScript -EngineRepo $EngineRepo -VcpkgRoot $VcpkgRoot -SkipPinCheck:$SkipPinCheck -AllowNewerEngine:$AllowNewerEngine
 
 $cmake = Get-Command cmake -ErrorAction SilentlyContinue
 if (-not $cmake) {

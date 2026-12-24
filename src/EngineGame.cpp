@@ -31,6 +31,7 @@ enum Action : ActionId {
   ActPause,
   ActConfirm,
   ActQuit,
+  ActToggleWrap,
 };
 
 constexpr Render::Color kBoardBackground{0.10f, 0.12f, 0.16f, 1.0f};
@@ -54,6 +55,9 @@ public:
   std::int64_t Load() override {
     Gameplay::SaveData data;
     const Gameplay::SaveReadResult result = Gameplay::SaveFile::Read(HighScorePath(), data);
+    // Contract: 0 when there is no valid stored score. GetInt's fallback and
+    // the non-Ok path both yield 0; ClampHighScore in GameSession still
+    // defends against negative stored values.
     return result.Ok() ? data.GetInt("highScore", 0) : 0;
   }
 
@@ -102,6 +106,7 @@ EngineGame::EngineGame(std::uint64_t seed, bool wrapWalls)
   m_Actions.AddAction("pause", ActionType::Button);
   m_Actions.AddAction("confirm", ActionType::Button);
   m_Actions.AddAction("quit", ActionType::Button);
+  m_Actions.AddAction("toggleWrap", ActionType::Button);
 
   m_Actions.SetBindings(ActUp,
                         {InputBinding::FromKey(Key::W), InputBinding::FromKey(Key::Up),
@@ -126,11 +131,16 @@ EngineGame::EngineGame(std::uint64_t seed, bool wrapWalls)
                         {InputBinding::FromKey(Key::Enter), InputBinding::FromKey(Key::Space),
                          InputBinding::FromGamepadButton(GamepadButton::A)});
   m_Actions.SetBindings(ActQuit, {InputBinding::FromKey(Key::Q)});
+  m_Actions.SetBindings(ActToggleWrap,
+                        {InputBinding::FromKey(Key::Tab),
+                         InputBinding::FromGamepadButton(GamepadButton::X)});
 }
 
 EngineGame::~EngineGame() = default;
 
+#if defined(SNAKE_TEST_HOOKS)
 void EngineGame::ShowWinOverlayForTesting() { m_Session.ShowWinForTesting(); }
+#endif
 
 void EngineGame::Initialize() {
   m_Device = std::make_unique<Render::RenderDevice>(GetWindow());
@@ -228,6 +238,9 @@ void EngineGame::FixedUpdate(float) {
 
   switch (m_Session.Phase()) {
   case GamePhase::Title:
+    if (input.WasPressed(ActToggleWrap)) {
+      m_Session.ToggleWrapWalls();
+    }
     if (input.WasPressed(ActConfirm)) {
       m_Session.StartNewRun();
       PlaySound(SoundId::Start);
@@ -260,6 +273,9 @@ void EngineGame::FixedUpdate(float) {
 
   case GamePhase::GameOver:
   case GamePhase::Won:
+    if (input.WasPressed(ActToggleWrap)) {
+      m_Session.ToggleWrapWalls();
+    }
     if (input.WasPressed(ActConfirm)) { // confirm restarts
       m_Session.StartNewRun();
       PlaySound(SoundId::Start);
@@ -400,6 +416,10 @@ void EngineGame::RenderOverlay(Render2D::SpriteBatch &batch, Render2D::TextRende
     return;
   }
 
+  // Wrap-mode toggle on the title and end screens (Tab / gamepad X).
+  const std::string wrapLine =
+      m_Session.WrapWalls() ? "WALLS: WRAP  (TAB TOGGLE)" : "WALLS: DEADLY  (TAB TOGGLE)";
+
   // Dim the board behind the overlay text.
   draw.Rectangle(batch, {0.0f, 0.0f, kBoardWidth, kBoardHeight},
                  {0.0f, 0.0f, 0.0f, 0.55f}, 1.0f, true, 4);
@@ -414,10 +434,14 @@ void EngineGame::RenderOverlay(Render2D::SpriteBatch &batch, Render2D::TextRende
   draw.Text(batch, text, hint, {(kBoardWidth - hintWidth) * 0.5f, kBoardHeight * 0.55f},
             kDimTextColor, hintScale, 5);
 
+  const float wrapWidth = static_cast<float>(wrapLine.size()) * 8.0f * hintScale;
+  draw.Text(batch, text, wrapLine, {(kBoardWidth - wrapWidth) * 0.5f, kBoardHeight * 0.62f},
+            kDimTextColor, hintScale, 5);
+
   if (m_Session.Phase() == GamePhase::GameOver || m_Session.Phase() == GamePhase::Won) {
     const std::string scoreLine = "SCORE " + std::to_string(m_Session.Score());
     const float scoreWidth = static_cast<float>(scoreLine.size()) * 8.0f * hintScale;
-    draw.Text(batch, text, scoreLine, {(kBoardWidth - scoreWidth) * 0.5f, kBoardHeight * 0.65f},
+    draw.Text(batch, text, scoreLine, {(kBoardWidth - scoreWidth) * 0.5f, kBoardHeight * 0.72f},
               kTextColor, hintScale, 5);
   }
 }
