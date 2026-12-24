@@ -158,6 +158,22 @@ jobs:
           Compress-Archive -Path $dir -DestinationPath "dist/$name.zip"
           Get-ChildItem dist
 
+      # Fail the release if the packaged executable cannot start with the
+      # DLLs that shipped next to it. A missing glfw3.dll (or any other
+      # runtime dependency) must break the build, not ship a broken zip.
+      - name: Verify packaged Windows executable starts
+        shell: pwsh
+        run: |
+          $exe = "build/Release/snake.exe"
+          if (-not (Test-Path $exe)) { throw "snake.exe missing from build/Release" }
+          $dlls = Get-ChildItem build/Release/*.dll
+          if (-not $dlls) { throw "no DLLs next to snake.exe; glfw3.dll missing" }
+          $out = & $exe --frames 5 2>&1
+          if ($LASTEXITCODE -ne 0) {
+            throw "packaged snake.exe failed to run: $out"
+          }
+          Write-Host "packaged snake.exe runs with $($dlls.Count) DLL(s) beside it"
+
       - name: Upload Windows artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

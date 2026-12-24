@@ -2,6 +2,7 @@
 build/
 build-*/
 .engine-stage/
+.engine-stage-*/
 out/
 cmake-build-*/
 

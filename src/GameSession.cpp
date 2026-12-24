@@ -37,6 +37,15 @@ void GameSession::StartNewRun() {
   m_Phase = foodPlaced ? GamePhase::Playing : GamePhase::Won;
 }
 
+void GameSession::ToggleWrapWalls() {
+  // Only between runs: a run in progress keeps the mode it started with, so
+  // the simulation never changes wall behaviour mid-run.
+  if (m_Phase == GamePhase::Playing || m_Phase == GamePhase::Paused) {
+    return;
+  }
+  m_WrapWalls = !m_WrapWalls;
+}
+
 void GameSession::Pause() {
   if (m_Phase == GamePhase::Playing) {
     m_Phase = GamePhase::Paused;
@@ -73,7 +82,9 @@ bool GameSession::QueueDirection(Direction direction) {
 
 void GameSession::SaveHighScore() const { m_HighScoreStore.Save(m_HighScore); }
 
+#if defined(SNAKE_TEST_HOOKS)
 void GameSession::ShowWinForTesting() { m_Phase = GamePhase::Won; }
+#endif
 
 bool GameSession::ResetRun() {
   m_Snake.Reset();
