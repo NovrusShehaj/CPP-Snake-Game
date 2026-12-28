@@ -4,7 +4,7 @@ All notable changes to CPP-Snake-Game are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-28
 
 ### Added
 
@@ -31,12 +31,13 @@ follow [Semantic Versioning](https://semver.org/).
 - Windows release workflow verifies the packaged `snake.exe` starts with the
   DLLs shipped beside it (`--frames 5`) before the artifact is published, so
   a missing `glfw3.dll` fails the release instead of shipping a broken zip.
-- Engine pin bumped from `3499634` (a fix on the unmerged p23-p25 stack, not
-  reachable from engine main) to `6f7473f` (engine main head, 2026-12-24):
-  includes the ENG-P0/P1 stabilization (engine PR #19), the Windows build
-  fixes (PR #20), audit follow-ups (PR #25), and scene persistent identities
-  with v3 migrations. Verified locally on Windows: engine staged, game built,
-  tests and smoke run pass.
+- Engine pin bumped from `6f7473f` (engine main head, 2026-12-24) to
+  `bb8aeaf` (engine main head, 2026-12-28): includes the headless
+  `GameEngine::Simulation` SDK (engine PR #30), the scene identity fix
+  (PR #28), the transparent-sprite painter-order fix (PR #29), and the
+  ENG-P0/P1 stabilization (PR #19) and Windows build fixes (PR #20).
+  Verified locally on Windows against the staged `bb8aeaf` engine: engine
+  staged, game built, `snake-tests` and the `--frames` smoke run pass.
 
 ### Removed
 

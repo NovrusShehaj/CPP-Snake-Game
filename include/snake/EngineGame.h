@@ -5,6 +5,7 @@
 #define SNAKE_GAME_H
 
 #include "Engine/Core/Application.hpp"
+#include "Engine/Input/ActionFrame.hpp"
 #include "Engine/Input/ActionMap.hpp"
 #include "Engine/Platform/Window.hpp"
 #include "Engine/Render/RenderDevice.hpp"
