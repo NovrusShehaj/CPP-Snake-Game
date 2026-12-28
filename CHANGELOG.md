@@ -4,6 +4,45 @@ All notable changes to CPP-Snake-Game are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- In-game wrap-mode toggle: Tab (keyboard) or X (gamepad) on the title and
+  end screens flips between deadly walls and wrap-around, shown on the
+  overlay. `GameSession::ToggleWrapWalls` refuses to change the mode
+  mid-run, so a live snake never changes wall behaviour; `--wrap` still sets
+  the launch mode.
+- `.github/workflows/codeql.yml`: weekly CodeQL (cpp) analysis on push, pull
+  request, and schedule, building against the pinned engine commit.
+- `scripts/build_engine.ps1` / `scripts/build.ps1`: `-AllowNewerEngine`
+  accepts an engine checkout strictly ahead of the pin (the pin must be an
+  ancestor of the checkout's HEAD) instead of failing the pin check.
+
+### Changed
+
+- `HighScoreStore::Load` contract tightened: implementations return 0 when
+  there is no valid stored score (missing, corrupt, or negative) instead of
+  "garbage"; `ClampHighScore` still defends against negative values.
+- Test-only hooks (`GameSession::ShowWinForTesting`,
+  `EngineGame::ShowWinOverlayForTesting`, the `--test-win` wiring) are
+  compiled only into test builds via `SNAKE_TEST_HOOKS`; production builds
+  no longer expose them.
+- Windows release workflow verifies the packaged `snake.exe` starts with the
+  DLLs shipped beside it (`--frames 5`) before the artifact is published, so
+  a missing `glfw3.dll` fails the release instead of shipping a broken zip.
+- Engine pin bumped from `3499634` (a fix on the unmerged p23-p25 stack, not
+  reachable from engine main) to `6f7473f` (engine main head, 2026-12-24):
+  includes the ENG-P0/P1 stabilization (engine PR #19), the Windows build
+  fixes (PR #20), audit follow-ups (PR #25), and scene persistent identities
+  with v3 migrations. Verified locally on Windows: engine staged, game built,
+  tests and smoke run pass.
+
+### Removed
+
+- Empty `package.json` at the repository root (a C++ project has no use for
+  it and it confuses tooling that probes for Node projects).
+
 ## [1.1.1] - 2026-12-23
 
 ### Added

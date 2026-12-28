@@ -113,9 +113,11 @@ Design rules this port follows:
   the board sets `Won`; confirming from either restarts the run.
   `GameSession::Tick` returns `TickEvents` (`ate`, `gameOver`, `won`) so the
   engine layer can trigger sounds without duplicating rule logic.
-- **Wrap mode.** `--wrap` makes `Snake::Move(true)` wrap the head across board
-  edges; `GameSession` then skips the wall check (self-collision still ends
-  the run).
+- `--wrap` makes `Snake::Move(true)` wrap the head across board edges;
+  `GameSession` then skips the wall check (self-collision still ends
+  the run). The mode can also be toggled in-game with Tab (gamepad X) on
+  the title and end screens; `GameSession::ToggleWrapWalls` refuses to
+  change it mid-run, so a live snake never changes wall behaviour.
 - **Audio is best-effort.** `AudioState` creates an `AssetManager` with the
   default root resolved by `AssetManager::ResolveRoot()` (`ENGINE_ASSET_ROOT`
   override, `./assets`, `<executable dir>/assets`, or packaged
@@ -154,8 +156,9 @@ It covers:
   immediate high-score save only on new best, explicit save, wall death event
   and `GameOver`, `Won` transition via the injected spawner, restart from
   `GameOver`/`Won`, pause/resume preserving tick progress, focus auto-pause,
-  direction input ignored outside `Playing`, wrap mode, `ShowWinForTesting`,
-  and the speed-ramp table.
+  direction input ignored outside `Playing`, wrap mode, the wrap toggle
+  (between runs only, refused mid-run), `ShowWinForTesting` (test builds
+  only), and the speed-ramp table.
 - CLI parsing: defaults, all options, help, unknown/missing/non-numeric/
   negative/overflow values.
 

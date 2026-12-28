@@ -395,6 +395,47 @@ void TestSessionWrapMode() {
         "Session: wrap mode wraps head to opposite edge");
 }
 
+void TestSessionToggleWrapWalls() {
+  FakeHighScoreStore store(0);
+  GameSession session(0x5DEECE66Dull, store);
+  Check(!session.WrapWalls(), "Session: wrap starts off");
+
+  session.ToggleWrapWalls();
+  Check(session.WrapWalls(), "Session: toggle on Title enables wrap");
+  session.ToggleWrapWalls();
+  Check(!session.WrapWalls(), "Session: toggle again disables wrap");
+
+  // Between runs (game over) the toggle still works. Force the death with a
+  // fresh non-wrapping session so the run actually ends at the wall.
+  FakeHighScoreStore store2(0);
+  GameSession dying(0x5DEECE66Dull, store2);
+  dying.StartNewRun();
+  Advance(dying, (kBoardCellsX / 2 - 1) * kBaseTicksPerCellMove);
+  for (int i = 0; i < kBaseTicksPerCellMove; ++i) {
+    dying.Tick(); // wall death at x = 39 -> GameOver
+  }
+  Check(dying.Phase() == GamePhase::GameOver, "Session: wall death for toggle test");
+  dying.ToggleWrapWalls();
+  Check(dying.WrapWalls(), "Session: toggle on GameOver enables wrap");
+  dying.ToggleWrapWalls();
+  Check(!dying.WrapWalls(), "Session: toggle on GameOver keeps wrap off");
+
+  // Mid-run the toggle is refused: the simulation must not change wall
+  // behaviour under a live snake. Start this run from the title with wrap
+  // ON (the previous block left the title session with wrap off).
+  Check(!session.WrapWalls(), "Session: title wrap off before mid-run block");
+  session.ToggleWrapWalls();
+  Check(session.WrapWalls(), "Session: title wrap turned on before starting run");
+  session.StartNewRun();
+  Check(session.WrapWalls(), "Session: run starts with wrap on");
+  session.Pause();
+  session.ToggleWrapWalls();
+  Check(session.WrapWalls(), "Session: toggle refused while paused");
+  session.Resume();
+  session.ToggleWrapWalls();
+  Check(session.WrapWalls(), "Session: toggle refused while playing");
+}
+
 void TestSessionWinTransition() {
   FakeHighScoreStore store(0);
   int placements = 0;
@@ -432,8 +473,10 @@ void TestSessionWinTransition() {
 void TestSessionWinHookAndSpeedRamp() {
   FakeHighScoreStore store(0);
   GameSession session(1, store);
+#if defined(SNAKE_TEST_HOOKS)
   session.ShowWinForTesting();
   Check(session.Phase() == GamePhase::Won, "Session: ShowWinForTesting enters Won");
+#endif
 
   Check(MoveIntervalTicksForScore(0) == 6, "Speed ramp: score 0 -> 6 ticks/cell");
   Check(MoveIntervalTicksForScore(4) == 6, "Speed ramp: score 4 -> 6 ticks/cell");
@@ -551,6 +594,7 @@ int main() {
   TestSessionScoringAndSaves();
   TestSessionWallDeathAndRestart();
   TestSessionWrapMode();
+  TestSessionToggleWrapWalls();
   TestSessionWinTransition();
   TestSessionWinHookAndSpeedRamp();
   TestCliDefaults();

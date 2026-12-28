@@ -30,7 +30,8 @@ int MoveIntervalTicksForScore(int score);
 class HighScoreStore {
 public:
   virtual ~HighScoreStore() = default;
-  // Returns the stored best score, or <= 0 / garbage when missing/corrupt.
+  // Returns the stored best score, or 0 when there is no valid stored score
+  // (missing, corrupt, or negative). Implementations must not return garbage.
   virtual std::int64_t Load() = 0;
   // Persists |highScore| (non-negative). Implementations should be best-effort.
   virtual void Save(int highScore) = 0;
@@ -55,6 +56,10 @@ public:
   // counter and RNG, and places the first food.
   void StartNewRun();
 
+  // Toggles wrap mode between runs (title/game-over screens only); a run in
+  // progress keeps the mode it started with.
+  void ToggleWrapWalls();
+
   void Pause();
   void Resume();
   void OnFocusLost();
@@ -69,7 +74,11 @@ public:
   void SaveHighScore() const;
 
   // Test/debug hook: jump straight to the win overlay for UI verification.
+  // Only compiled into test builds (-DSNAKE_TEST_HOOKS=ON); production
+  // builds do not expose it.
+#if defined(SNAKE_TEST_HOOKS)
   void ShowWinForTesting();
+#endif
 
   GamePhase Phase() const { return m_Phase; }
   int Score() const { return m_Score; }

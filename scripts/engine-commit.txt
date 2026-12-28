@@ -3,4 +3,12 @@
 # re-verify the build/tests) when intentionally upgrading the dependency.
 # GameEngine v0.1.0 is not tagged yet (its changelog gates that release on
 # engine-side M0 checks), so the dependency is pinned to a tested commit SHA.
-3499634fa93bd0e02143a6e31623f410de81c4cd
+#
+# 6f7473f (2026-12-24, engine main head, PR #26 merge): first pin that is an
+# ancestor of engine main. Includes the ENG-P0/P1 stabilization (PR #19),
+# the Windows build fixes (PR #20), audit follow-ups (PR #25), and the
+# persistent-identity/v3-migration scene work. Verified locally on Windows
+# (MSVC 19.44, Ninja, vcpkg glfw3): engine staged, game built, snake-tests
+# and the --frames smoke run pass. The previous pin (3499634) was a fix on
+# the unmerged p23-p25 stack and is not reachable from engine main.
+6f7473f4f7c0de3bcd70591077762183d75a27fc
