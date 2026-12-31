@@ -24,7 +24,7 @@ private until an advisory is published.
 
 **Fallback:** if that form is not available to you, email
 <Novrus.ShehajCS@gmail.com> with `CPP-Snake-Game security` in the subject line.
-That address is the only contact channel; it is also listed on the maintainer's
+That is the only fallback address; it is also listed on the maintainer's
 GitHub profile.
 
 Please do not open a public issue, pull request, or discussion for a suspected
@@ -42,9 +42,9 @@ Never send real credentials, tokens, or personal data. Redact logs.
 
 ## What to expect
 
-- Acknowledgement within **7 days**
-- An initial assessment and a plan (fix, advisory, or decline with reasoning)
-  within **14 days**
+- Acknowledgement, typically within **7 days**
+- An initial assessment and a plan (fix, advisory, or decline with reasoning),
+  typically within **14 days** of that acknowledgement
 - Credit in the advisory and release notes when a fix ships, unless you ask to
   stay anonymous
 - Coordinated disclosure: please give the maintainer a reasonable window to
@@ -86,10 +86,12 @@ Every release publishes a `SHA256SUMS.txt` next to the Linux and Windows
 archives. Check an artifact against it before running it:
 
 ```sh
-sha256sum -c SHA256SUMS.txt                              # Linux
+sha256sum -c --ignore-missing SHA256SUMS.txt             # Linux
 Get-FileHash .\CPP-Snake-Game-<tag>-windows-x64.zip -Algorithm SHA256
 ```
 
-On Windows, compare the printed hash with the matching line in
-`SHA256SUMS.txt`. If a hash does not match, treat it as a security issue and
-report it privately using the steps above.
+`SHA256SUMS.txt` covers both archives, so `--ignore-missing` keeps the Linux
+check quiet about the Windows zip you did not download (and vice versa). On
+Windows, compare the printed hash with the matching line in `SHA256SUMS.txt`.
+If a hash does not match, treat it as a security issue and report it privately
+using the steps above.
