@@ -7,9 +7,13 @@ please report problems privately rather than in a public issue.
 
 | Version | Supported |
 | --- | --- |
-| 1.2.x (latest release) | Yes |
+| The latest release | Yes |
 | `main` | Yes (fixes land here first) |
 | Older releases and `legacy/sfml/` | No — please retest against the latest release |
+
+"Latest release" means the most recent version on the
+[releases page](https://github.com/NovrusShehaj/CPP-Snake-Game/releases), so
+this table does not need editing when a new version ships.
 
 ## Reporting a vulnerability
 
@@ -20,6 +24,8 @@ private until an advisory is published.
 
 **Fallback:** if that form is not available to you, email
 <Novrus.ShehajCS@gmail.com> with `CPP-Snake-Game security` in the subject line.
+That address is the only contact channel; it is also listed on the maintainer's
+GitHub profile.
 
 Please do not open a public issue, pull request, or discussion for a suspected
 vulnerability.
@@ -41,8 +47,8 @@ Never send real credentials, tokens, or personal data. Redact logs.
   within **14 days**
 - Credit in the advisory and release notes when a fix ships, unless you ask to
   stay anonymous
-- Coordinated disclosure: please give us a reasonable window to release a fix
-  before publishing details
+- Coordinated disclosure: please give the maintainer a reasonable window to
+  release a fix before publishing details
 
 ## Scope
 
@@ -52,7 +58,9 @@ Never send real credentials, tokens, or personal data. Redact logs.
 - Build scripts in `scripts/`, `CMakeLists.txt`, and `CMakePresets.json`
 - CI and release workflows in `.github/workflows/`, including how release
   artifacts are built and what they contain
-- Save-file handling for the high score (`GameSession`, engine `SaveFile`)
+- Save-file and asset handling: a malformed or tampered high-score save
+  (`GameSession`, engine `SaveFile`) or asset file that crashes the game,
+  corrupts saved data, or writes outside the expected paths is in scope
 
 **Out of scope**
 
@@ -60,13 +68,28 @@ Never send real credentials, tokens, or personal data. Redact logs.
   dependency — report engine issues to that repository
 - Upstream third-party code and drivers (glfw3, Mesa/OpenGL, MSVC runtime);
   report those to their own projects
-- Problems that require an already-compromised machine, a modified local
-  build, or a malicious asset file the player was tricked into loading
+- Problems that require an already-compromised machine or a modified local
+  build, or that need the attacker to ship their own binary or asset pack
+  instead of tampering with one the player already has
 - Denial of service against shared infrastructure (GitHub, CI runners)
 
 ## Safe harbor
 
 Good-faith research on your own build or on a release artifact is welcome, and
-we will not pursue action against you for it. Please do not access other
-people's machines or data, do not run disruptive load against shared services,
-and stop and report as soon as you confirm an issue.
+the maintainer will not pursue action against you for it. Please do not access
+other people's machines or data, do not run disruptive load against shared
+services, and stop and report as soon as you confirm an issue.
+
+## Verifying a download
+
+Every release publishes a `SHA256SUMS.txt` next to the Linux and Windows
+archives. Check an artifact against it before running it:
+
+```sh
+sha256sum -c SHA256SUMS.txt                              # Linux
+Get-FileHash .\CPP-Snake-Game-<tag>-windows-x64.zip -Algorithm SHA256
+```
+
+On Windows, compare the printed hash with the matching line in
+`SHA256SUMS.txt`. If a hash does not match, treat it as a security issue and
+report it privately using the steps above.

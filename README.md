@@ -298,11 +298,9 @@ CHANGELOG.md                release history
 
 ## Security
 
-Please report suspected vulnerabilities privately — see
-[SECURITY.md](SECURITY.md). Use GitHub's
-[private vulnerability reporting](https://github.com/NovrusShehaj/CPP-Snake-Game/security/advisories/new)
-form, or email <Novrus.ShehajCS@gmail.com> if the form is unavailable. Do not
-open a public issue for a security problem.
+Please report suspected vulnerabilities privately rather than in a public
+issue. See [SECURITY.md](SECURITY.md) for the supported versions, the private
+reporting routes, what to include, and what to expect.
 
 ## License
 
