@@ -12,11 +12,12 @@ follow [Semantic Versioning](https://semver.org/).
   the `ENGINE_REPO_TOKEN` secret, and Dependabot pull requests now run the
   full engine build instead of skipping it.
 
-### Fixed
+### Removed
 
-- The shipped game no longer accepts or advertises the test-only
-  `--test-win` option. It is rejected like any other unknown option, with
-  usage text and exit code 1.
+- The `--test-win` option and the test-only win overlay hooks and
+  `SNAKE_TEST_HOOKS` build flag behind it. The shipped game accepted the
+  option but ignored it. It is now rejected like any other unknown option,
+  with usage text and exit code 1.
 
 ## [1.2.0] - 2026-12-28
 

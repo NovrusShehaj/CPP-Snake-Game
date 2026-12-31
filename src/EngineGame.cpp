@@ -138,10 +138,6 @@ EngineGame::EngineGame(std::uint64_t seed, bool wrapWalls)
 
 EngineGame::~EngineGame() = default;
 
-#if defined(SNAKE_TEST_HOOKS)
-void EngineGame::ShowWinOverlayForTesting() { m_Session.ShowWinForTesting(); }
-#endif
-
 void EngineGame::Initialize() {
   m_Device = std::make_unique<Render::RenderDevice>(GetWindow());
   if (!m_Batch.Create(*m_Device) || !m_Draw.Create() || !m_Text.Create()) {

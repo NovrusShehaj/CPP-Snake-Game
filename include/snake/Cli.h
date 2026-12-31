@@ -12,9 +12,6 @@ struct Options {
   std::uint64_t seed = 0x5DEECE66Dull;
   int frameLimit = 0; // 0 = run until the player quits
   bool wrapWalls = false;
-#if defined(SNAKE_TEST_HOOKS)
-  bool testWin = false; // test targets only
-#endif
 };
 
 enum class ParseStatus { Ok, Help, Error };

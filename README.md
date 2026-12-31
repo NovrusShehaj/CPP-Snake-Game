@@ -142,8 +142,6 @@ On a headless Linux box, run the smoke test under Xvfb:
 
 `--frames` requires a non-negative integer and `--seed` an unsigned 64-bit
 integer (`--seed=N`). Invalid options print usage and exit with code 1.
-The test-only win hook is compiled into the headless test target, not the
-shipped game; `snake --test-win` is rejected rather than silently ignored.
 
 The rules and simulation code (`Snake`, `Food`, `Rng`, `GameSession`, `Cli`)
 is engine-free by design, so `tests/snake_tests.cpp` covers it with no window

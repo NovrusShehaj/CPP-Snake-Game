@@ -24,5 +24,5 @@ execute_process(
 if(NOT "${hook_status}" STREQUAL "1" OR NOT hook_output STREQUAL "" OR
    NOT hook_error MATCHES "Unknown argument: --test-win" OR
    hook_error MATCHES "\\[--test-win\\]")
-  message(FATAL_ERROR "Production entry point did not reject the test hook: ${hook_status} ${hook_output} ${hook_error}")
+  message(FATAL_ERROR "Production entry point did not reject the removed --test-win option: ${hook_status} ${hook_output} ${hook_error}")
 endif()

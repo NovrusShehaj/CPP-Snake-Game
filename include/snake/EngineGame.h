@@ -39,13 +39,6 @@ public:
     m_FrameLimitActive = frames > 0;
   }
 
-  // Test/debug hook: jump straight to the win overlay for UI verification.
-  // Only compiled into test builds (-DSNAKE_TEST_HOOKS=ON); production
-  // builds do not expose it.
-#if defined(SNAKE_TEST_HOOKS)
-  void ShowWinOverlayForTesting();
-#endif
-
   // Engine::Application hooks.
   void Initialize() override;
   void ProcessInput(float) override;

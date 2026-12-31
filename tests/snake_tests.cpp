@@ -470,14 +470,7 @@ void TestSessionWinTransition() {
   Check(session.FoodState().HasFood(), "Session: restart from Won places food");
 }
 
-void TestSessionWinHookAndSpeedRamp() {
-  FakeHighScoreStore store(0);
-  GameSession session(1, store);
-#if defined(SNAKE_TEST_HOOKS)
-  session.ShowWinForTesting();
-  Check(session.Phase() == GamePhase::Won, "Session: ShowWinForTesting enters Won");
-#endif
-
+void TestSpeedRamp() {
   Check(MoveIntervalTicksForScore(0) == 6, "Speed ramp: score 0 -> 6 ticks/cell");
   Check(MoveIntervalTicksForScore(4) == 6, "Speed ramp: score 4 -> 6 ticks/cell");
   Check(MoveIntervalTicksForScore(5) == 5, "Speed ramp: score 5 -> 5 ticks/cell");
@@ -499,20 +492,18 @@ void TestCliDefaults() {
   Check(options.seed == 0x5DEECE66Dull, "Cli: default seed preserved");
   Check(options.frameLimit == 0, "Cli: default frame limit is 0");
   Check(!options.wrapWalls, "Cli: wrap mode off by default");
-  Check(!options.testWin, "Cli: test-win off by default");
   Check(error.empty(), "Cli: no error text on success");
 }
 
 void TestCliParsesOptions() {
-  const char *argv[] = {"snake", "--frames", "60", "--seed=42", "--wrap", "--test-win"};
+  const char *argv[] = {"snake", "--frames", "60", "--seed=42", "--wrap"};
   Options options;
   std::string error;
-  Check(ParseCommandLine(6, argv, options, error) == ParseStatus::Ok,
+  Check(ParseCommandLine(5, argv, options, error) == ParseStatus::Ok,
         "Cli: parses all supported options");
   Check(options.frameLimit == 60, "Cli: --frames value parsed");
   Check(options.seed == 42, "Cli: --seed value parsed");
   Check(options.wrapWalls, "Cli: --wrap sets wrap mode");
-  Check(options.testWin, "Cli: --test-win sets test-win flag");
   Check(error.empty(), "Cli: no error text after valid options");
 }
 
@@ -525,8 +516,8 @@ void TestCliHelp() {
   const char *argvShort[] = {"snake", "-h"};
   Check(ParseCommandLine(2, argvShort, options, error) == ParseStatus::Help,
         "Cli: -h returns Help");
-  Check(std::string(UsageText()).find("--test-win") != std::string::npos,
-        "Cli: test build advertises its win hook");
+  Check(std::string(UsageText()).find("--test-win") == std::string::npos,
+        "Cli: help does not mention the removed --test-win");
 }
 
 void TestCliRejectsBadInput() {
@@ -537,6 +528,11 @@ void TestCliRejectsBadInput() {
   Check(ParseCommandLine(2, unknown, options, error) == ParseStatus::Error,
         "Cli: unknown argument rejected");
   Check(!error.empty(), "Cli: unknown argument reports error text");
+
+  const char *removed[] = {"snake", "--test-win"};
+  Check(ParseCommandLine(2, removed, options, error) == ParseStatus::Error,
+        "Cli: removed --test-win rejected");
+  Check(error == "Unknown argument: --test-win", "Cli: removed --test-win named in error text");
 
   const char *missingFrames[] = {"snake", "--frames"};
   Check(ParseCommandLine(2, missingFrames, options, error) == ParseStatus::Error,
@@ -598,7 +594,7 @@ int main() {
   TestSessionWrapMode();
   TestSessionToggleWrapWalls();
   TestSessionWinTransition();
-  TestSessionWinHookAndSpeedRamp();
+  TestSpeedRamp();
   TestCliDefaults();
   TestCliParsesOptions();
   TestCliHelp();

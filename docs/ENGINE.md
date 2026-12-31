@@ -157,11 +157,10 @@ It covers:
   and `GameOver`, `Won` transition via the injected spawner, restart from
   `GameOver`/`Won`, pause/resume preserving tick progress, focus auto-pause,
   direction input ignored outside `Playing`, wrap mode, the wrap toggle
-  (between runs only, refused mid-run), `ShowWinForTesting` (test builds
-  only), and the speed-ramp table.
+  (between runs only, refused mid-run), and the speed-ramp table.
 - CLI parsing: defaults, all options, help, unknown/missing/non-numeric/
-  negative/overflow values. The production parser and actual game entry point
-  independently reject the test-only win flag and omit it from help.
+  negative/overflow values. `tests/production_cli_entry.cmake` also runs the
+  built game to check `--help` and the exit code for an unknown option.
 
 `.github/workflows/ci.yml` runs on pushes to `main` and pull requests:
 

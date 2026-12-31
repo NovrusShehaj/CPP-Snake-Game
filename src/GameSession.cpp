@@ -82,10 +82,6 @@ bool GameSession::QueueDirection(Direction direction) {
 
 void GameSession::SaveHighScore() const { m_HighScoreStore.Save(m_HighScore); }
 
-#if defined(SNAKE_TEST_HOOKS)
-void GameSession::ShowWinForTesting() { m_Phase = GamePhase::Won; }
-#endif
-
 bool GameSession::ResetRun() {
   m_Snake.Reset();
   m_Score = 0;
