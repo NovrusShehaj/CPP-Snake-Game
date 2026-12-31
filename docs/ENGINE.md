@@ -58,7 +58,7 @@ src/SnakeSim.cpp            snake model implementation (pure simulation)
 src/GameSession.cpp         game rules implementation (pure, headless-testable)
 src/Cli.cpp                 command-line parser implementation
 src/EngineGame.cpp          engine integration: Initialize/ProcessInput/FixedUpdate/Render
-src/main.cpp                entry point (--frames, --seed, --wrap, --test-win, --help)
+src/main.cpp                entry point (--frames, --seed, --wrap, --help)
 tests/snake_tests.cpp       headless unit tests for model, game rules, and CLI
 assets/audio/*.wav          sound effects copied next to the executable by CMake
 scripts/build.ps1           Windows: stage engine, then configure/build the game
