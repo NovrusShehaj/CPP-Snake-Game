@@ -292,8 +292,17 @@ legacy/sfml/                original SFML 2 implementation (reference only)
 .github/workflows/release.yml  Tag-triggered Linux/Windows release artifacts
 .github/dependabot.yml      Weekly github-actions updates
 .github/                    PR and issue templates
+SECURITY.md                 private vulnerability reporting policy
 CHANGELOG.md                release history
 ```
+
+## Security
+
+Please report suspected vulnerabilities privately — see
+[SECURITY.md](SECURITY.md). Use GitHub's
+[private vulnerability reporting](https://github.com/NovrusShehaj/CPP-Snake-Game/security/advisories/new)
+form, or email <Novrus.ShehajCS@gmail.com> if the form is unavailable. Do not
+open a public issue for a security problem.
 
 ## License
 
