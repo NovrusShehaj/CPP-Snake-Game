@@ -525,6 +525,8 @@ void TestCliHelp() {
   const char *argvShort[] = {"snake", "-h"};
   Check(ParseCommandLine(2, argvShort, options, error) == ParseStatus::Help,
         "Cli: -h returns Help");
+  Check(std::string(UsageText()).find("--test-win") != std::string::npos,
+        "Cli: test build advertises its win hook");
 }
 
 void TestCliRejectsBadInput() {

@@ -66,4 +66,14 @@ if(SNAKE_BUILD_TESTS)
   snake_enable_warnings(snake-tests)
   enable_testing()
   add_test(NAME snake-tests COMMAND snake-tests)
+
+  # Compile the same parser without hooks too, as the shipped target does.
+  add_executable(snake-cli-tests tests/production_cli_tests.cpp src/Cli.cpp)
+  target_include_directories(snake-cli-tests PRIVATE include)
+  snake_enable_warnings(snake-cli-tests)
+  add_test(NAME snake-cli-tests COMMAND snake-cli-tests)
+  # Exercise the actual production entry point without starting the engine.
+  add_test(NAME snake-cli-entry
+    COMMAND ${CMAKE_COMMAND} "-DSNAKE_EXECUTABLE=$<TARGET_FILE:snake>"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/production_cli_entry.cmake")
 endif()

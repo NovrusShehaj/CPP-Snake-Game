@@ -57,10 +57,12 @@ ParseStatus ParseCommandLine(int argc, const char *const *argv, Options &options
       continue;
     }
 
+#if defined(SNAKE_TEST_HOOKS)
     if (argument == "--test-win") {
       options.testWin = true;
       continue;
     }
+#endif
 
     if (argument == "--frames") {
       if (i + 1 >= argc || !argv[i + 1] ||
@@ -87,11 +89,17 @@ ParseStatus ParseCommandLine(int argc, const char *const *argv, Options &options
 }
 
 const char *UsageText() {
-  return "Usage: snake [--frames N] [--seed=N] [--wrap] [--test-win]\n"
+  return "Usage: snake [--frames N] [--seed=N] [--wrap]"
+#if defined(SNAKE_TEST_HOOKS)
+         " [--test-win]"
+#endif
+         "\n"
          "  --frames N   render N frames then exit (0 = run until quit)\n"
          "  --seed=N     food RNG seed (unsigned 64-bit integer)\n"
          "  --wrap       wrap around board edges instead of ending at walls\n"
+#if defined(SNAKE_TEST_HOOKS)
          "  --test-win   start on the win overlay (UI test hook)\n"
+#endif
          "  -h, --help   show this help\n";
 }
 
