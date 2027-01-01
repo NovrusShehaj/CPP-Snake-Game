@@ -58,7 +58,7 @@ src/SnakeSim.cpp            snake model implementation (pure simulation)
 src/GameSession.cpp         game rules implementation (pure, headless-testable)
 src/Cli.cpp                 command-line parser implementation
 src/EngineGame.cpp          engine integration: Initialize/ProcessInput/FixedUpdate/Render
-src/main.cpp                entry point (--frames, --seed, --wrap, --test-win, --help)
+src/main.cpp                entry point (--frames, --seed, --wrap, --help)
 tests/snake_tests.cpp       headless unit tests for model, game rules, and CLI
 assets/audio/*.wav          sound effects copied next to the executable by CMake
 scripts/build.ps1           Windows: stage engine, then configure/build the game
@@ -157,17 +157,17 @@ It covers:
   and `GameOver`, `Won` transition via the injected spawner, restart from
   `GameOver`/`Won`, pause/resume preserving tick progress, focus auto-pause,
   direction input ignored outside `Playing`, wrap mode, the wrap toggle
-  (between runs only, refused mid-run), `ShowWinForTesting` (test builds
-  only), and the speed-ramp table.
+  (between runs only, refused mid-run), and the speed-ramp table.
 - CLI parsing: defaults, all options, help, unknown/missing/non-numeric/
-  negative/overflow values.
+  negative/overflow values. `tests/production_cli_entry.cmake` also runs the
+  built game to check `--help` and the exit code for an unknown option.
 
 `.github/workflows/ci.yml` runs on pushes to `main` and pull requests:
 
 - **Linux (Ubuntu 24.04):** resolves the engine commit from
   `scripts/engine-commit.txt`, checks out that exact commit of
-  `NovrusShehaj/2D-3D-GameEngine` (private today, so it uses the
-  `ENGINE_REPO_TOKEN` Actions secret), builds and installs it into
+  the public `NovrusShehaj/2D-3D-GameEngine` with default read-only checkout credentials,
+  builds and installs it into
   `.engine-stage/`, builds the game, runs `ctest --output-on-failure`, builds
   and runs the headless tests under ASan+UBSan, and smoke-runs
   `snake --frames 60` under Xvfb with software GL.
@@ -181,11 +181,9 @@ with docs, and a publish job writes `SHA256SUMS.txt` and creates or updates the
 GitHub release with those files. `main` is protected and requires PRs plus the
 Linux and Windows CI checks.
 
-GitHub does not expose Actions secrets to Dependabot-triggered workflows, so
-the CI jobs skip engine-dependent steps for Dependabot PRs and print a notice;
-the post-merge `main` push CI validates the update. Dependabot
-(`.github/dependabot.yml`) checks `github-actions` weekly. See the README for
-the step-by-step fine-grained PAT rotation guide for `ENGINE_REPO_TOKEN`.
+No separate engine PAT is required. Dependabot-triggered PRs now execute
+the same engine-dependent checks as ordinary PRs.
+Dependabot (`.github/dependabot.yml`) checks `github-actions` weekly.
 
 ## What the engine gives this project for free
 

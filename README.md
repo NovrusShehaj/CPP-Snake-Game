@@ -134,7 +134,6 @@ ctest --preset windows-release --output-on-failure
 ./build/snake --frames 60        # render 60 frames and exit (smoke test)
 ./build/snake --seed=42          # deterministic food sequence
 ./build/snake --wrap             # wrap around edges instead of dying at walls
-./build/snake --test-win         # start on the win overlay (UI test hook)
 ctest --test-dir build --output-on-failure   # headless unit tests
 ```
 
@@ -196,43 +195,13 @@ and pull requests:
 - **Windows (Server 2022, MSVC Release):** installs glfw3 via vcpkg, builds and
   stages the pinned engine, builds the game, and runs `ctest`.
 
-The engine repo is currently private, so CI needs a repository secret named
-`ENGINE_REPO_TOKEN` (a read-only token with access to
-`NovrusShehaj/2D-3D-GameEngine`). If the engine repo becomes public, the
-workflow falls back to the default `GITHUB_TOKEN` automatically.
-
-**Dependabot:** GitHub does not expose Actions secrets to Dependabot-triggered
-workflows, so the CI jobs skip the engine-dependent steps for Dependabot PRs
-and print a notice; the post-merge `main` push CI validates the dependency
-update with the real token. Dependabot checks `github-actions` weekly
-([`.github/dependabot.yml`](.github/dependabot.yml)) with `ci` + `dependencies`
-labels.
-
-### Rotating or replacing `ENGINE_REPO_TOKEN`
-
-To swap the current broad-scope token for a least-privilege **fine-grained
-PAT**:
-
-1. GitHub → **Settings → Developer settings → Personal access tokens →
-   Fine-grained tokens → Generate new token**.
-2. **Resource owner:** `NovrusShehaj`.
-3. **Repository access:** Only select repositories →
-   `NovrusShehaj/2D-3D-GameEngine`.
-4. **Permissions:** Repository permissions → **Contents: Read-only**
-   (Metadata: Read-only is implied). Leave everything else at "No access".
-5. Choose a short expiration (for example 90 days) and generate the token.
-6. Store it as the repository secret (never commit it):
-
-   ```powershell
-   gh secret set ENGINE_REPO_TOKEN --repo NovrusShehaj/CPP-Snake-Game
-   # paste the token when prompted
-   ```
-
-   Or use **Settings → Secrets and variables → Actions → ENGINE_REPO_TOKEN →
-   Update** in the GitHub UI.
-7. Verify by opening a PR or re-running the CI workflow — the
-   "Check out pinned GameEngine" step should pass. Rotate before the expiry
-   date.
+The pinned engine repository is public. CI, release packaging and CodeQL
+use the default read-only checkout token and do not require
+`ENGINE_REPO_TOKEN`. Dependabot PRs run the same engine-dependent checks
+rather than skipping them. Dependabot checks `github-actions` weekly
+([config](.github/dependabot.yml)) with `ci` and `dependencies` labels.
+If an old engine PAT was created for this repository, the owner can review
+whether it is still used elsewhere and remove or revoke it when appropriate.
 
 ## Releases
 

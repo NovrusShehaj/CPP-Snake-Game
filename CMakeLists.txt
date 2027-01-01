@@ -60,10 +60,12 @@ if(SNAKE_BUILD_TESTS)
   # the tests link nothing engine-related and run headlessly in CI.
   add_executable(snake-tests tests/snake_tests.cpp src/SnakeSim.cpp src/GameSession.cpp src/Cli.cpp)
   target_include_directories(snake-tests PRIVATE include)
-  # Test-only hooks (e.g. GameSession::ShowWinForTesting) exist only here; the
-  # production game target never sees them.
-  target_compile_definitions(snake-tests PRIVATE SNAKE_TEST_HOOKS=1)
   snake_enable_warnings(snake-tests)
   enable_testing()
   add_test(NAME snake-tests COMMAND snake-tests)
+
+  # Exercise the actual production entry point without starting the engine.
+  add_test(NAME snake-cli-entry
+    COMMAND ${CMAKE_COMMAND} "-DSNAKE_EXECUTABLE=$<TARGET_FILE:snake>"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/production_cli_entry.cmake")
 endif()

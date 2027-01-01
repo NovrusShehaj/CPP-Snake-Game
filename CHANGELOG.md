@@ -4,6 +4,21 @@ All notable changes to CPP-Snake-Game are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- CI, CodeQL, and release builds check out the public pinned engine without
+  the `ENGINE_REPO_TOKEN` secret, and Dependabot pull requests now run the
+  full engine build instead of skipping it.
+
+### Removed
+
+- The `--test-win` option and the test-only win overlay hooks and
+  `SNAKE_TEST_HOOKS` build flag behind it. The shipped game accepted the
+  option but ignored it. It is now rejected like any other unknown option,
+  with usage text and exit code 1.
+
 ## [1.2.0] - 2026-12-28
 
 ### Added

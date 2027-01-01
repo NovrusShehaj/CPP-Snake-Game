@@ -27,6 +27,8 @@ jobs:
     steps:
       - name: Check out game
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Read pinned GameEngine commit
         id: engine-ref
@@ -44,7 +46,7 @@ jobs:
         with:
           repository: NovrusShehaj/2D-3D-GameEngine
           ref: ${{ steps.engine-ref.outputs.commit }}
-          token: ${{ secrets.ENGINE_REPO_TOKEN || github.token }}
+          persist-credentials: false
           path: engine
 
       - name: Initialize CodeQL
