@@ -261,8 +261,15 @@ legacy/sfml/                original SFML 2 implementation (reference only)
 .github/workflows/release.yml  Tag-triggered Linux/Windows release artifacts
 .github/dependabot.yml      Weekly github-actions updates
 .github/                    PR and issue templates
+SECURITY.md                 private vulnerability reporting policy
 CHANGELOG.md                release history
 ```
+
+## Security
+
+Please report suspected vulnerabilities privately rather than in a public
+issue. See [SECURITY.md](SECURITY.md) for the supported versions, the private
+reporting routes, what to include, and what to expect.
 
 ## License
 
